@@ -33,4 +33,3 @@ plugins {
 rootProject.name = "NOUS"
 
 include(":app")
-include(":modelpack")

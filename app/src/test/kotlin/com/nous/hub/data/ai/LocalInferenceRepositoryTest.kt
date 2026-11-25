@@ -1,8 +1,7 @@
 package com.nous.hub.data.ai
 
-import com.nous.hub.data.modeldelivery.DeliveryState
-import com.nous.hub.data.modeldelivery.DeliveryStatus
-import com.nous.hub.data.modeldelivery.ModelDescriptor
+import com.nous.hub.data.modelhub.InstalledModel
+import com.nous.hub.data.modelhub.ModelCompatibility
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -22,6 +21,7 @@ class LocalInferenceRepositoryTest {
   fun isolatedGenerationUsesSeparateEngineEntryPoint() = runTest {
     val fake = FakeEngine()
     val repository = repository(fake)
+    repository.selectModel(mnnModel())
 
     val result = repository.generateIsolated("summarize synthetic messages")
 
@@ -41,6 +41,7 @@ class LocalInferenceRepositoryTest {
       },
     )
     val repository = repository(fake)
+    repository.selectModel(mnnModel())
     val isolated = async { repository.generateIsolated("synthetic prompt") }
     entered.await()
 
@@ -56,14 +57,65 @@ class LocalInferenceRepositoryTest {
     isolated.cancelAndJoin()
   }
 
+  @Test
+  fun prepareWithoutSelectedModelReportsExplicitReason() = runTest {
+    val repository = repository(FakeEngine())
+
+    assertFalse(repository.prepare())
+    assertTrue(repository.readiness.value.errorMessage.orEmpty().contains("No on-device model is selected"))
+  }
+
+  @Test
+  fun modelInstalledForAnotherEngineIsNeverSilentlyFallback() = runTest {
+    val repository = repository(FakeEngine())
+    repository.selectModel(mnnModel().copy(repoId = "onnx/repo", engine = LocalInferenceEngine.ONNX_NEUROPILOT))
+
+    assertFalse(repository.prepare())
+    val error = repository.readiness.value.errorMessage.orEmpty()
+    assertTrue(error.contains("installed for ONNX Runtime"))
+    assertTrue(error.contains("No engine fallback"))
+  }
+
+  @Test
+  fun missingPackageDirectoryIsReportedAsIncomplete() = runTest {
+    val repository = LocalInferenceRepository(
+      cacheDirectory = File("/cache"),
+      modelDirectoryProvider = { _, _ -> null },
+      engineFactory = { _, _, _, _, _ -> FakeEngine() },
+    )
+    repository.selectModel(mnnModel())
+
+    assertFalse(repository.prepare())
+    assertTrue(repository.readiness.value.errorMessage.orEmpty().contains("missing or incomplete"))
+  }
+
+  @Test
+  fun onnxEngineReportsPackagedRuntimeMissing() = runTest {
+    val repository = repository(FakeEngine())
+    repository.selectEngine(LocalInferenceEngine.ONNX_NEUROPILOT)
+    repository.selectModel(
+      mnnModel().copy(repoId = "onnx/repo", engine = LocalInferenceEngine.ONNX_NEUROPILOT),
+    )
+
+    assertFalse(repository.prepare())
+    val error = repository.readiness.value.errorMessage.orEmpty()
+    assertTrue(error.contains("not packaged"))
+    assertTrue(error.contains("No engine fallback"))
+  }
+
   private fun repository(engine: FakeEngine) = LocalInferenceRepository(
-    descriptorProvider = {
-      ModelDescriptor("selected-model", "Selected model", 100L, null, "Apache-2.0", null)
-    },
-    deliveryState = MutableStateFlow(DeliveryState(status = DeliveryStatus.INSTALLED)),
-    modelDirectoryProvider = { File("/installed/model") },
     cacheDirectory = File("/cache"),
-    engineFactory = { _, _, _ -> engine },
+    modelDirectoryProvider = { _, _ -> File("/installed/model") },
+    engineFactory = { _, _, _, _, _ -> engine },
+  )
+
+  private fun mnnModel() = InstalledModel(
+    repoId = "selected-model",
+    engine = LocalInferenceEngine.MNN,
+    format = "MNN",
+    totalBytes = 100L,
+    directory = "/installed/model",
+    compatibility = ModelCompatibility.REQUIRES_VALIDATION,
   )
 
   private class FakeEngine(

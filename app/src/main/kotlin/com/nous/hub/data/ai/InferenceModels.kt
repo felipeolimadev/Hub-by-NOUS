@@ -3,6 +3,9 @@ package com.nous.hub.data.ai
 /** User-selectable MNN runtime family. NPU is only enabled when the packaged runtime supports it. */
 enum class InferenceBackend { CPU, GPU, NPU }
 
+/** Inference runtime family. Backends remain runtime-specific (currently MNN only). */
+enum class LocalInferenceEngine { MNN, ONNX_NEUROPILOT }
+
 /**
  * Where a request actually executed, as measured — never as requested.
  *

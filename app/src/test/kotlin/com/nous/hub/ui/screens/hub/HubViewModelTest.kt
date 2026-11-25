@@ -46,7 +46,7 @@ class HubViewModelTest {
     val latest = states.last()
     assertEquals(MockData.initialCards, latest.cards)
     assertEquals(ServiceBrand.entries.toList(), latest.connectedServices)
-    assertEquals(7, latest.visibleCardCount)
+    assertEquals(8, latest.visibleCardCount)
 
     viewModel.viewModelScope.cancel()
   }
@@ -74,7 +74,7 @@ class HubViewModelTest {
     }
 
     repository.toggleService(ServiceBrand.SPOTIFY)
-    assertEquals(6, states.last().visibleCardCount)
+    assertEquals(7, states.last().visibleCardCount)
     assertTrue(HubCard.SPOTIFY !in states.last().visibleCards)
 
     viewModel.viewModelScope.cancel()
@@ -91,7 +91,7 @@ class HubViewModelTest {
     }
 
     repository.dismissCard(HubCard.CALENDAR)
-    assertEquals(6, states.last().cards.size)
+    assertEquals(7, states.last().cards.size)
     assertTrue(HubCard.CALENDAR !in states.last().cards)
 
     viewModel.viewModelScope.cancel()
@@ -108,7 +108,10 @@ class HubViewModelTest {
     }
 
     viewModel.setFilter(HubFilter.WORK)
-    assertEquals(listOf(HubCard.CALENDAR, HubCard.MAIL, HubCard.TASKS), states.last().visibleCards)
+    assertEquals(
+      listOf(HubCard.CALENDAR, HubCard.MAIL, HubCard.GMAIL, HubCard.TASKS),
+      states.last().visibleCards,
+    )
     viewModel.setFilter(HubFilter.MUSIC)
     assertEquals(listOf(HubCard.SPOTIFY), states.last().visibleCards)
     viewModel.setFilter(HubFilter.SOCIAL)
@@ -131,8 +134,8 @@ class HubViewModelTest {
 
     repository.toggleService(ServiceBrand.MICROSOFT)
     viewModel.setFilter(HubFilter.WORK)
-    // mail/tasks belong to Microsoft — only the Google calendar remains.
-    assertEquals(listOf(HubCard.CALENDAR), states.last().visibleCards)
+    // mail/tasks belong to Microsoft — the Google calendar and Gmail remain.
+    assertEquals(listOf(HubCard.CALENDAR, HubCard.GMAIL), states.last().visibleCards)
 
     viewModel.viewModelScope.cancel()
   }

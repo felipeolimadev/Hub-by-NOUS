@@ -14,8 +14,8 @@ single source of truth — fidelity to it is the acceptance bar, not redesign.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Scaffold, design system, navigation shell, mock data layer, test harness | ✅ done |
-| 2 | Hub / Services / Search / Settings screen content | pending |
-| 3 | Modals (detail dialogs), gestures (hold-to-edit, swipe-to-dismiss, pull-to-refresh), toasts, haptics, accent picker UI | pending |
+| 2 | Hub / Services / Search / Settings screen content | done |
+| 3 | Modals (detail dialogs), gestures (hold-to-edit, swipe-to-dismiss, pull-to-refresh), toasts, haptics, accent picker UI | done |
 
 ## Where things live
 
@@ -55,10 +55,29 @@ app/src/main/kotlin/com/nous/hub/
 - `res/drawable-nodpi/lago_di_braies.jpg` — the Instagram card photo
   (copy of the prototype's `public/images/lago-di-braies.jpg`; used in Phase 2).
 
+## Local models (Hugging Face)
+
+**No model weights are bundled in the APK/bundle, and Play Asset Delivery is not used.**
+
+- **Model Hub** (`ui/screens/modelhub/`) lets the user pick an engine (**MNN** or
+  **ONNX Runtime · NeuroPilot**), inspect a repository's full file manifest, and download it.
+- Files are downloaded from public Hugging Face repositories at runtime into
+  `filesDir/models/<owner>/<name>/`, resuming with HTTP `Range` through WorkManager.
+- A package is exposed to inference only after `.nous-package.json` exists and every listed file
+  matches its recorded size; SHA-256 is checked when Hugging Face publishes `lfs.sha256`.
+- Installed models are persisted per engine (`LocalModelLibraryRepository`) and are never deleted
+  by switching engines. Removal is explicit and also deletes the downloaded files.
+- **MNN** is the only engine with a packaged runtime in this build. **ONNX files can be
+  downloaded, verified and installed, but ONNX Runtime / NeuroPilot native libraries are not
+  packaged**, so ONNX inference reports unavailable. Nothing is silently converted or fell back.
+- Only model metadata and explicit model downloads are sent to `huggingface.co`; prompts and
+  personal content never are. Details: `docs/on-device-model-delivery.md`.
+
 ## Build & verify
 
 ```powershell
-.\gradlew assembleDebug     # debug APK
-.\gradlew testDebug         # unit tests (tokens, repository, view models)
-.\gradlew connectedDebugAndroidTest   # AppShellTest smoke test (needs emulator)
+.\gradlew assembleDebug     # debug APK (no model weights inside)
+.\gradlew testDebugUnitTest # unit tests (planner, package store, inference, tokens, repositories)
+.\gradlew lintDebug
+adb devices                 # physical device required; the emulator does not boot on this host
 ```

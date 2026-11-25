@@ -43,12 +43,10 @@ card and a re-readable row in the existing weather Settings card
 The Instagram removal from revision 4 stands unchanged.
 
 **Revision 6 (23 Nov 2026).** An optional, on-device Chat destination is added after Services.
-It uses the approved Qwen3.5-0.8B-MNN package (547.65 MB), downloaded only after the user
-chooses **Download model**. Download progress, pause/cancel, system confirmation, and errors are
-visible. The model is stored in app-private storage. Prompt processing and streamed replies run
-locally; the conversation stays in process memory and is not persisted. Chat has no Gmail access
-and receives no inbox headers, bodies, or account data. The download is the only network activity
-in this feature; chat requests and replies are not sent to a service.
+Its model files are downloaded only after an explicit user action. Prompt processing and streamed
+replies run locally; the conversation stays in process memory and is not persisted. Chat has no
+Gmail access and receives no inbox headers, bodies, or account data. The model download is the only
+network activity in this feature; chat requests and replies are not sent to a service.
 
 **Revision 7 (23 Nov 2026).** Chat supports opt-in A2UI v1.0 surfaces from explicit `/ui` requests
 and clear interface-building prompts. Surfaces render through an app-local native Compose catalog
@@ -64,6 +62,20 @@ generation details panel shows only measured model, backend, phase, token, timin
 runtime values. An explicit benchmark runs one fixed synthetic prompt per supported backend,
 keeps output out of Chat history and Gmail, allows cancellation, and reports each backend's
 unavailable, failed, or completed result independently. It never changes the selected backend.
+
+**Revision 9 (25 Nov 2026).** Models are no longer packaged or delivered through Play Asset
+Delivery. **Model Hub** lets the user choose an engine (**MNN** or **ONNX Runtime · NeuroPilot**),
+inspect a repository's complete download manifest on Hugging Face, and download it into
+app-private storage after an explicit action. The model detail lists every file with its size,
+the pinned revision and the total; WorkManager provides progress, pause/cancel and retry, and a
+package is exposed to inference only after every file's size (and published SHA-256) verifies.
+Installed models are listed per engine and are never deleted by switching engines. Downloads are
+resumable and no file is converted between formats. Only public model metadata and explicit model
+downloads reach Hugging Face; prompts and personal content never do. ONNX files can be installed
+and managed, but this build does not package ONNX Runtime or the NeuroPilot provider, so ONNX
+inference reports unavailable rather than claiming compatibility. There is no silent fallback:
+Chat, Gmail summaries and isolated generation fail with an explicit reason when the selected
+engine/model cannot run.
 
 ## Brand Personality
 
@@ -126,12 +138,17 @@ of the warmth: numbers, times and states are exact, never approximated for effec
 
 - Chat is a separate destination after Services. It does not read or receive Gmail data, Hub
   messages, account credentials, or other app content; the user supplies each prompt.
-- The user explicitly starts the 547.65 MB Qwen3.5-0.8B-MNN package download. Files are stored in
-  app-private storage. The download can require Android confirmation, wait for Wi-Fi, be cancelled,
-  and be retried; the UI reports those states and download progress.
+- Model weights are **downloaded from public Hugging Face repositories at runtime** after an
+  explicit action in Model Hub. The APK/bundle contains no model weights and no Play Asset
+  Delivery pack. Files are stored in app-private storage and exposed only after size/hash
+  verification. The freedom to choose a repository and the user's engine choice are visible in
+  the UI; no repository is downloaded implicitly.
+- Download traffic goes only to `huggingface.co` and the CDN it redirects to, for model metadata
+  and the files the user selected. Prompts, conversations, Gmail content and other personal data
+  are never sent there.
 - Prompt processing and response generation run on-device. Prompts, streamed responses, and the
   conversation are held in process memory only and are not written to app storage. No prompt or
-  reply is sent to a server. Removing the app removes the downloaded model.
+  reply is sent to a server. Removing the app removes the downloaded models.
 
 - Location is **approximate and foreground only**; precise and background permissions
   are not declared. There is no continuous or background tracking of any kind.

@@ -1,6 +1,5 @@
 package com.nous.hub.ui.screens.chat
 
-import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nous.hub.data.ai.GenerationEvent
@@ -15,8 +14,7 @@ import com.nous.hub.data.ai.a2ui.A2uiStreamEvent
 import com.nous.hub.data.ai.a2ui.A2uiIntentCompiler
 import com.nous.hub.data.ai.a2ui.toProtocolMessage
 import com.nous.hub.data.ai.a2ui.updateJsonPointer
-import com.nous.hub.data.modeldelivery.DeliveryStatus
-import com.nous.hub.data.modeldelivery.ModelDeliveryRepository
+import com.nous.hub.data.modelhub.LocalModelLibraryRepository
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.JsonElement
@@ -48,10 +46,10 @@ data class ChatBenchmarkUiState(
   val results: List<BackendBenchmarkRow> = emptyList(),
 )
 
-/** Owns the in-memory conversation and bridges local model delivery to MNN. */
+/** Owns the in-memory conversation and bridges the selected local model to the engine. */
 class ChatViewModel(
-  private val delivery: ModelDeliveryRepository,
   private val localInference: LocalInferenceRepository,
+  private val modelLibrary: LocalModelLibraryRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(ChatUiState())
   val uiState = _uiState.asStateFlow()
@@ -64,48 +62,26 @@ class ChatViewModel(
   init {
     _uiState.update { it.copy(modelId = localInference.modelId) }
     viewModelScope.launch {
-      delivery.state.collect { downloadState ->
+      // Restore the model selection persisted by Model Hub. Nothing is downloaded here.
+      modelLibrary.refresh()
+      val selected = modelLibrary.selectedInstalledModel()
+      if (selected != null) localInference.selectModel(selected)
+      if (isChatActive) prepareModel()
+    }
+    viewModelScope.launch {
+      localInference.selectedModel.collect { model ->
         _uiState.update { current ->
           current.copy(
-            modelName = delivery.descriptor.displayName,
-            modelSizeBytes = delivery.descriptor.totalBytes,
-            downloadTotalBytes = downloadState.totalBytes,
-            isDownloading = downloadState.isDownloading || downloadState.status == DeliveryStatus.TRANSFERRING,
-            showDownloadProgress = downloadState.status in setOf(
-              DeliveryStatus.PENDING,
-              DeliveryStatus.DOWNLOADING,
-              DeliveryStatus.TRANSFERRING,
-              DeliveryStatus.WAITING_FOR_WIFI,
-              DeliveryStatus.REQUIRES_USER_CONFIRMATION,
-              DeliveryStatus.CANCELLED,
-            ),
-            downloadProgress = downloadState.progress,
-            downloadedBytes = downloadState.downloadedBytes,
-            downloadMessage = downloadState.message,
-            modelError = if (downloadState.status == DeliveryStatus.FAILED) {
-              if (downloadState.message.contains("incomplete", ignoreCase = true)) {
-                "The model files are incomplete. Try the download again."
-              } else {
-                "The model download failed. Check your connection and try again."
-              }
-            } else null,
-            deliveryMessage = when (downloadState.status) {
-              DeliveryStatus.WAITING_FOR_WIFI -> downloadState.message.ifBlank { "Waiting for a Wi-Fi connection." }
-              DeliveryStatus.REQUIRES_USER_CONFIRMATION -> downloadState.message.ifBlank { "Android needs your confirmation to continue the download." }
-              DeliveryStatus.CANCELLED -> downloadState.message.ifBlank { "Download paused. Continue when you’re ready." }
-              else -> ""
+            modelName = model?.repoId ?: "No model selected",
+            modelId = model?.repoId.orEmpty(),
+            modelError = if (model == null) {
+              "No on-device model is selected. Open Model Hub, download a compatible model, and select it."
+            } else {
+              current.modelError
             },
-            downloadActionLabel = when (downloadState.status) {
-              DeliveryStatus.WAITING_FOR_WIFI, DeliveryStatus.REQUIRES_USER_CONFIRMATION, DeliveryStatus.CANCELLED -> "Continue download"
-              else -> "Download model"
-            },
-            requiresConfirmation = downloadState.status in setOf(
-              DeliveryStatus.WAITING_FOR_WIFI,
-              DeliveryStatus.REQUIRES_USER_CONFIRMATION,
-            ),
           )
         }
-        if (downloadState.isInstalled && isChatActive) prepareModel()
+        if (model != null && isChatActive) prepareModel()
       }
     }
     viewModelScope.launch {
@@ -128,7 +104,7 @@ class ChatViewModel(
   /** Load the native runtime only when the user opens Chat, not at app launch. */
   fun activate() {
     isChatActive = true
-    if (delivery.state.value.isInstalled) prepareModel()
+    if (localInference.selectedModel.value != null) prepareModel()
   }
 
   fun deactivate() {
@@ -285,43 +261,6 @@ class ChatViewModel(
         } else row
       }
       state.copy(benchmark = state.benchmark.copy(isRunning = false, currentBackend = null, results = rows))
-    }
-  }
-
-  fun downloadModel() {
-    _uiState.update { it.copy(modelError = null) }
-    viewModelScope.launch {
-      try {
-        delivery.requestDownload()
-      } catch (cancelled: CancellationException) {
-        throw cancelled
-      } catch (_: Exception) {
-        _uiState.update { it.copy(modelError = "The model download could not start. Check your connection and try again.") }
-      }
-    }
-  }
-
-  fun cancelDownload() {
-    viewModelScope.launch {
-      try {
-        delivery.cancelDownload()
-      } catch (cancelled: CancellationException) {
-        throw cancelled
-      } catch (_: Exception) {
-        _uiState.update { it.copy(modelError = "The download could not be paused. Try again.") }
-      }
-    }
-  }
-
-  /** Calls the Play delivery confirmation only in response to the user's tap. */
-  fun confirmDownload(activity: Activity) {
-    _uiState.update { it.copy(modelError = null) }
-    try {
-      delivery.showConfirmationDialog(activity).addOnFailureListener { _ ->
-        _uiState.update { it.copy(modelError = "Android couldn’t confirm the download. Try again.") }
-      }
-    } catch (_: Exception) {
-      _uiState.update { it.copy(modelError = "Android couldn’t confirm the download. Try again.") }
     }
   }
 
@@ -565,7 +504,7 @@ class ChatViewModel(
     modelReady = readiness.isReady,
     isLoadingModel = readiness.isLoading,
     isExternalInferenceBusy = readiness.isGenerating && !isGenerating && !benchmark.isRunning,
-    engineError = readiness.errorMessage?.let { "The local model couldn’t be prepared. Try again." },
+    engineError = readiness.errorMessage,
   )
 
   private companion object {

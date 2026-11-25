@@ -79,7 +79,8 @@ android {
     buildConfigField("boolean", "MNN_GPU_PROFILE_RUNTIME", mnnGpuProfileRuntime.toString())
   }
 
-  assetPacks += listOf(":modelpack")
+  // Model weights are downloaded from Hugging Face at runtime into app-private storage.
+  // No asset pack (Play Asset Delivery) and no model file is bundled with the APK/bundle.
 
   if (mnnSourceRoot != null && mnnInstallRoot != null) {
     // Match the already-installed NDK used to build the pinned MNN runtime.
@@ -169,7 +170,6 @@ dependencies {
   // Weather slice: snapshot + preferences serialization (pure Kotlin, unit-testable)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.play.services.auth)
-  implementation(libs.play.asset.delivery.ktx)
 
   // Local tests: jUnit, coroutines, Android runner
   testImplementation(libs.junit)
@@ -185,4 +185,7 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // WorkManager — persistent, resumable model downloads
+  implementation(libs.androidx.work.runtime.ktx)
 }

@@ -7,10 +7,11 @@
 
 App Android **nativo**, port fiel de um protótipo web completo feito em Figma Make.
 
-- **Status: ENTREGUE E VERIFICADO** (build verde, 46/46 testes, UAT ao vivo em device físico — Poco X8 Pro, Android 16 — em 18-19/11/2026).
+- **Status: ENTREGUE E VERIFICADO** (build verde, UAT ao vivo em device físico — Poco X8 Pro, Android 16 — em 18-19/11/2026). Model Hub/HF: `assembleDebug`, `lintDebug` (0 erros) e `testDebugUnitTest` 339/339.
 - **Stack**: Kotlin + Jetpack Compose + Material 3 + Navigation Compose, Gradle Kotlin DSL, módulo único `:app`.
 - **Identidade**: `applicationId com.nous.hub` · nome "NOUS" · **minSdk 29** · targetSdk/compileSdk = latest stable (decisão do usuário — não mudar).
 - **Dados**: 100% mock in-memory (sem backend, sem Room, sem Firebase). O protótipo é um mock estático — fidelidade é o critério de aceite.
+- **Modelos de IA**: **não** vão no APK e **não** usam Play Asset Delivery. São baixados do Hugging Face em runtime para armazenamento privado do app, pelo Model Hub (ver §12).
 
 ## 2. Fonte da verdade do design (READ-ONLY)
 
@@ -37,11 +38,14 @@ app\src\main\kotlin\com\nous\hub\
 ├── MainActivity.kt, Navigation.kt, NavigationKeys.kt
 ├── ui\theme\        → Color.kt (~80 tokens), Type.kt, CardTypography.kt, Shapes.kt, Accent.kt, Theme.kt
 ├── ui\components\   → BrandHeader, BrandMarks, MobileBottomNav, PageHeader, NousToggle, NousIcons
-├── ui\screens\      → hub\ (HubScreen, HubCards, HubViewModel), search\, services\, settings\
+├── ui\screens\      → hub\ (HubScreen, HubCards, HubViewModel), search\, services\, settings\,
+│                       chat\, modelhub\ (ModelHubScreen/ViewModel)
 ├── ui\overlay\      → NousModals (8 modais full-screen), NousToast, OverlayViewModel, CardGestures
 ├── ui\haptics\      → NousHaptics (performHapticFeedback CLOCK_TICK, gated por hapticsEnabled)
 └── data\            → model\Models.kt, mock\MockData.kt, repository\HubRepository.kt,
-                       settings\AppearanceRepository.kt, NousGraph.kt (estado cross-screen)
+                       settings\AppearanceRepository.kt, NousGraph.kt (estado cross-screen),
+                       ai\ (MnnChatEngine, OnnxChatEngine, LocalInferenceRepository),
+                       modelhub\ (catálogo HF, plano de manifest, store, worker/manager, biblioteca)
 ```
 
 - Fontes **DM Sans** (body) + **Manrope** (headings, w500) em `app\src\main\res\font\` (Google Fonts, licença OFL).
@@ -104,12 +108,22 @@ app\src\main\kotlin\com\nous\hub\
 
 ```powershell
 cd "C:\Users\Felipe CPD\AndroidStudioProjects\NOUS"
-.\gradlew assembleDebug          # BUILD SUCCESSFUL esperado; APK ~31.9 MB em app\build\outputs\apk\debug\
-.\gradlew testDebugUnitTest      # 46/46 passando (baseline)
-.\gradlew lintDebug              # 0 erros (~26 warnings de versão/scaffold, pré-existentes)
-adb devices                      # checar device físico
+.\gradlew assembleDebug          # BUILD SUCCESSFUL esperado; APK ~35 MB (runtime MNN + Compose, SEM pesos de modelo)
+.\gradlew lintDebug              # 0 erros (warnings pré-existentes de versão/scaffold)
+adb devices                      # checar device físico (em 25/11/2026 não havia device conectado)
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
+
+**Testes (estado real em 25/11/2026):** suite completo verde — **339/339**.
+
+```powershell
+.\gradlew testDebugUnitTest      # 35 suítes, 339 testes, 0 falhas
+```
+
+Os testes de `ui/screens/hub` e `ui/screens/settings` foram alinhados ao slice de apresentação
+atual (`HubPresentationFilter.allowedCards = setOf(GMAIL)` e o card `GMAIL` em `MockData.initialCards`).
+Sem esse alinhamento, `AppearanceViewModelTest` falhava e `HubViewModelTest` podia girar no
+scheduler de teste após a assertion falhar.
 
 ## 8. Skills a carregar (por tipo de trabalho)
 
@@ -142,3 +156,45 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 - Integrações reais (Google/Microsoft/Spotify APIs) — trocar `MockData`/repositórios
 - Modo claro, layout adaptativo (foldable/tablet), widget de tela inicial
 - Publicação na Play Store (skills GPC: gpc-setup, gpc-release-flow, gpc-preflight)
+
+## 12. Entrega de modelos — Hugging Face em runtime (contrato atual)
+
+**Não** existe modelo no APK/AAB, **não** existe asset pack `:modelpack` (removido) e **não** se
+usa Play Asset Delivery. O `Model Hub` é o único caminho:
+
+1. usuário escolhe o engine (**MNN** ou **ONNX Runtime · NeuroPilot**);
+2. escolhe um repositório público (sugestões fixas + busca) e vê o manifest completo com tamanho,
+   revisão e total;
+3. `Download from Hugging Face` baixa **todos** os arquivos exigidos pelo engine para
+   `filesDir/models/<owner>/<name>/` via WorkManager (Range resume, pause/cancel/retry);
+4. o pacote só é exposto depois que `.nous-package.json` existe e todos os arquivos batem em
+   tamanho (e SHA-256 quando o Hub publica `lfs.sha256`): `ModelPackageStore.installedDirectory()`;
+5. ao concluir: `LocalModelLibraryRepository.saveInstalledModel` + `selectInstalledModel` →
+   `LocalInferenceRepository.selectModel` → `prepare()`.
+
+Regras que **não** podem ser afrouxadas:
+
+- **Sem conversão de formato e sem fallback silencioso** entre engines. Modelo ausente/incompleto
+  ou engine sem runtime → erro explícito no Chat/Model Hub.
+- Trocar de engine **nunca** apaga modelos: a biblioteca lista todas as instalações; remoção é
+  explícita (com confirmação) e apaga também os arquivos baixados.
+- **MNN** exige `config.json`, `llm.mnn`, `llm.mnn.weight`, `llm_config.json`, `tokenizer.mtok`.
+  Repositórios ONNX/GGUF/LiteRT nunca são tratados como pacote MNN (e vice-versa).
+- **ONNX**: baixa o grafo escolhido + **todos** os `_data` externos + tokenizer + `config.json`.
+  O runtime ONNX/NeuroPilot **não está empacotado** — a UI diz "Requires validation"/runtime
+  indisponível; nunca "compatível".
+- ONNX/GGUF/LiteRT **não** podem ser marcados como MNN-loadable; MNN/GGUF/LiteRT não podem ser
+  marcados como ONNX-loadable.
+- Só metadados públicos e downloads explícitos vão para `huggingface.co`. Prompts, conversas,
+  Gmail e dados pessoais nunca.
+- Detalhes e verificação: `docs/on-device-model-delivery.md`.
+
+| Arquivo | Papel |
+|---|---|
+| `data/modelhub/ModelPackagePlan.kt` | plano puro por engine (arquivos exigidos, compatibilidade, formato) |
+| `data/modelhub/HuggingFaceModelCatalog.kt` | metadados públicos + URL pinada de download |
+| `data/modelhub/ModelPackageStore.kt` | armazenamento privado, marker de instalação, verificação, path safety |
+| `data/modelhub/ModelDownloadWorker.kt` | download resumível/verificado (CoroutineWorker) |
+| `data/modelhub/ModelDownloadManager.kt` | WorkManager único por repo, progresso, retry, conclusão |
+| `data/modelhub/LocalModelLibraryRepository.kt` | biblioteca persistida por engine (nunca apaga ao trocar engine) |
+| `data/ai/LocalInferenceRepository.kt` | resolução do diretório + erros explícitos, sem PAD |

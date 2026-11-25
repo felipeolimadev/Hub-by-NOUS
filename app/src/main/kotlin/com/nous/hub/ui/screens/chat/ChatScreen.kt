@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -46,7 +45,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -88,11 +86,9 @@ fun ChatScreen(
   onPromptChange: (String) -> Unit,
   onSend: () -> Unit,
   onCancelGeneration: () -> Unit,
-  onDownload: () -> Unit,
-  onCancelDownload: () -> Unit,
-  onConfirmDownload: () -> Unit,
   onRetryLoad: () -> Unit,
   onSelectBackend: (InferenceBackend) -> Unit,
+  onOpenModelHub: () -> Unit = {},
   onRunBenchmark: () -> Unit,
   onCancelBenchmark: () -> Unit,
   onA2uiAction: (A2uiAction) -> Unit,
@@ -112,10 +108,8 @@ fun ChatScreen(
   Column(modifier = modifier.fillMaxSize().background(NousBackground)) {
     ModelStatusCard(
       state = state,
-      onDownload = onDownload,
-      onCancelDownload = onCancelDownload,
-      onConfirmDownload = onConfirmDownload,
       onRetryLoad = onRetryLoad,
+      onOpenModelHub = onOpenModelHub,
     )
 
     LazyColumn(
@@ -172,10 +166,8 @@ fun ChatScreen(
 @Composable
 private fun ModelStatusCard(
   state: ChatUiState,
-  onDownload: () -> Unit,
-  onCancelDownload: () -> Unit,
-  onConfirmDownload: () -> Unit,
   onRetryLoad: () -> Unit,
+  onOpenModelHub: () -> Unit,
 ) {
   val accent = LocalAccent.current
   Column(
@@ -196,70 +188,34 @@ private fun ModelStatusCard(
         Text(
           text = when {
             state.modelReady -> "Ready on this device"
-            state.isDownloading -> state.downloadMessage.ifBlank { "Downloading model" }
-            state.showDownloadProgress -> state.downloadMessage.ifBlank { "Download paused" }
-            state.isSelectingBackend -> "Switching the inference backend"
+            state.isSelectingBackend -> "Switching the inference engine"
             state.isLoadingModel -> "Preparing the model"
-            state.modelError != null -> "Model needs attention"
-            else -> "On-device model · ${formatModelSize(state.modelSizeBytes)} download"
+            state.modelError != null || state.engineError != null -> "Model needs attention"
+            else -> "Not loaded · select a downloaded model in Model Hub"
           },
-          color = if (state.modelError != null) NousDangerText else NousTextMuted,
+          color = if (state.modelError != null || state.engineError != null) NousDangerText else NousTextMuted,
           style = MaterialTheme.typography.bodySmall,
         )
       }
       if (state.isLoadingModel || state.isSelectingBackend) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = accent.swatch)
     }
 
-    if (state.showDownloadProgress) {
-      LinearProgressIndicator(
-        progress = { state.downloadProgress.coerceIn(0f, 1f) },
-        modifier = Modifier.fillMaxWidth().height(4.dp)
-          .semantics { stateDescription = "${(state.downloadProgress.coerceIn(0f, 1f) * 100).toInt()} percent downloaded" },
-        color = accent.swatch,
-        trackColor = NousCardBorder,
-      )
+    OutlinedButton(onClick = onOpenModelHub, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+      Text("Model Hub · browse and manage models")
     }
-    if (state.isDownloading) {
-      if (LocalDensity.current.fontScale >= 1.3f) {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(formatProgress(state.downloadedBytes, state.downloadTotalBytes.takeIf { it > 0 } ?: state.modelSizeBytes), color = NousTextMuted, style = MaterialTheme.typography.bodySmall)
-          OutlinedButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cancel download") }
-        }
-      } else {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(formatProgress(state.downloadedBytes, state.downloadTotalBytes.takeIf { it > 0 } ?: state.modelSizeBytes), color = NousTextMuted, style = MaterialTheme.typography.bodySmall)
-          OutlinedButton(onClick = onCancelDownload, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel download") }
-        }
-      }
-    } else if (state.modelError != null) {
+
+    if (state.modelError != null) {
       Text(state.modelError, color = NousDangerText, style = MaterialTheme.typography.bodyMedium)
-      OutlinedButton(onClick = if (state.modelReady) onRetryLoad else onDownload, modifier = Modifier.heightIn(min = 48.dp)) {
-        Text(if (state.modelReady) "Try again" else "Retry download")
-      }
-    } else if (state.engineError != null) {
+    }
+    if (state.engineError != null && state.engineError != state.modelError) {
       Text(state.engineError, color = NousDangerText, style = MaterialTheme.typography.bodyMedium)
       OutlinedButton(onClick = onRetryLoad, modifier = Modifier.heightIn(min = 48.dp)) { Text("Try again") }
     } else if (!state.modelReady && !state.isLoadingModel && !state.isSelectingBackend) {
       Text(
-        if (state.requiresConfirmation) "This download is waiting for Wi-Fi. You can ask Android to allow mobile data."
-        else state.deliveryMessage.ifBlank { "Download once to chat. Prompts and replies stay on this device." },
+        "Models are downloaded from Hugging Face into this app. Prompts and replies stay on this device.",
         color = NousTextMuted,
         style = MaterialTheme.typography.bodyMedium,
       )
-      Button(
-        onClick = if (state.requiresConfirmation) onConfirmDownload else onDownload,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = accent.swatch, contentColor = accent.onAccent),
-      ) {
-        Text(
-          "${if (state.requiresConfirmation) "Download over mobile" else state.downloadActionLabel} · ${formatModelSize(state.modelSizeBytes)}",
-          style = MaterialTheme.typography.labelLarge,
-        )
-      }
     }
   }
 }
@@ -694,35 +650,15 @@ private fun Composer(
   }
 }
 
-private fun formatModelSize(bytes: Long): String =
-  when {
-    bytes <= 0L -> "size provided at download"
-    bytes < 1_000_000_000L -> String.format(java.util.Locale.ROOT, "%.2f MB", bytes / 1_000_000.0)
-    else -> String.format(java.util.Locale.ROOT, "%.2f GB", bytes / 1_000_000_000.0)
-  }
-
-private fun formatProgress(downloaded: Long, total: Long): String =
-  "${formatModelSize(downloaded)} of ${formatModelSize(total)}"
-
 data class ChatUiState(
-  val modelName: String = "On-device assistant",
+  val modelName: String = "No model selected",
   val modelId: String = "",
-  val modelSizeBytes: Long = 0L,
-  val downloadTotalBytes: Long = 0L,
-  val deliveryMessage: String = "",
-  val downloadActionLabel: String = "Download model",
-  val requiresConfirmation: Boolean = false,
   val modelReady: Boolean = false,
   val selectedBackend: InferenceBackend = InferenceBackend.CPU,
   val backendCapabilities: List<BackendCapability> = emptyList(),
   val backendSelectionError: String? = null,
   val isSelectingBackend: Boolean = false,
   val isExternalInferenceBusy: Boolean = false,
-  val isDownloading: Boolean = false,
-  val showDownloadProgress: Boolean = false,
-  val downloadProgress: Float = 0f,
-  val downloadedBytes: Long = 0L,
-  val downloadMessage: String = "",
   val modelError: String? = null,
   val isLoadingModel: Boolean = false,
   val engineError: String? = null,

@@ -16,3 +16,5 @@ import kotlinx.serialization.Serializable
 @Serializable data object SearchKey : NavKey
 
 @Serializable data object SettingsKey : NavKey
+
+@Serializable data class ModelHubKey(val returnToChat: Boolean) : NavKey

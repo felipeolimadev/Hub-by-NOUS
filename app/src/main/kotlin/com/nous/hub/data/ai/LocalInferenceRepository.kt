@@ -1,8 +1,6 @@
 package com.nous.hub.data.ai
 
-import com.nous.hub.data.modeldelivery.ModelDeliveryRepository
-import com.nous.hub.data.modeldelivery.ModelDescriptor
-import com.nous.hub.data.modeldelivery.DeliveryState
+import com.nous.hub.data.modelhub.InstalledModel
 import com.nous.hub.data.persistence.KeyValueStore
 import com.nous.hub.data.persistence.MapKeyValueStore
 import java.io.File
@@ -28,14 +26,26 @@ data class LocalInferenceReadiness(
   val errorMessage: String? = null,
 )
 
-/** App-scoped owner of the single installed MNN engine shared by local consumers. */
+/**
+ * App-scoped owner of the local inference engine shared by local consumers.
+ *
+ * The engine ([LocalInferenceEngine]) and the installed model ([InstalledModel]) are selected
+ * independently. The model directory is resolved from the Hugging Face-backed package store;
+ * this class never downloads, converts formats, or falls back to another engine. When the
+ * selected engine/model cannot run, [readiness] carries an explicit reason.
+ */
 class LocalInferenceRepository(
-  private val descriptorProvider: () -> ModelDescriptor,
-  private val deliveryState: StateFlow<DeliveryState>,
-  private val modelDirectoryProvider: () -> File?,
   private val cacheDirectory: File,
-  private val engineFactory: (File, File, InferenceBackend) -> LocalGenerationEngine = { modelDirectory, cache, backend ->
-    MnnChatEngine(modelDirectory, cache, backend = backend)
+  /**
+   * Resolves the app-private directory for the selected engine/model. Returns null when the
+   * package is missing or incomplete; the caller never guesses another location.
+   */
+  private val modelDirectoryProvider: (LocalInferenceEngine, InstalledModel?) -> File?,
+  private val engineFactory: (LocalInferenceEngine, InstalledModel?, File, File, InferenceBackend?) -> LocalGenerationEngine = { engine, _, modelDir, cache, backend ->
+    when (engine) {
+      LocalInferenceEngine.MNN -> MnnChatEngine(modelDir, cache, backend = backend ?: InferenceBackend.CPU)
+      LocalInferenceEngine.ONNX_NEUROPILOT -> error("The ONNX engine requires an application context.")
+    }
   },
   private val preferences: KeyValueStore = MapKeyValueStore(),
   private val capabilityProvider: () -> List<BackendCapability> = {
@@ -46,29 +56,18 @@ class LocalInferenceRepository(
     )
   },
 ) {
-  constructor(
-    delivery: ModelDeliveryRepository,
-    cacheDirectory: File,
-    engineFactory: (File, File, InferenceBackend) -> LocalGenerationEngine = { modelDirectory, cache, backend ->
-      MnnChatEngine(modelDirectory, cache, backend = backend)
-    },
-    preferences: KeyValueStore = MapKeyValueStore(),
-    capabilityProvider: () -> List<BackendCapability> = {
-      listOf(
-        BackendCapability(InferenceBackend.CPU, true),
-        BackendCapability(InferenceBackend.GPU, false, "This app build does not include a verified OpenCL runtime."),
-        BackendCapability(InferenceBackend.NPU, false, "No supported NPU runtime is packaged for this model/device."),
-      )
-    },
-  ) : this(delivery::descriptor, delivery.state, delivery::getModelDirectory, cacheDirectory, engineFactory, preferences, capabilityProvider)
-
   private val engineMutex = Mutex()
   private val generationLease = Mutex()
   @Volatile private var engine: LocalGenerationEngine? = null
   private var engineDirectory: File? = null
   private var engineBackend: InferenceBackend? = null
+  private var engineEngine: LocalInferenceEngine? = null
+  private var engineModel: InstalledModel? = null
   private var pendingChatHistory: List<ChatTurn>? = null
   @Volatile private var activeConsumer: Consumer? = null
+
+  private val _selectedModel = MutableStateFlow<InstalledModel?>(null)
+  val selectedModel: StateFlow<InstalledModel?> = _selectedModel.asStateFlow()
 
   private val _readiness = MutableStateFlow(readinessState())
   val readiness: StateFlow<LocalInferenceReadiness> = _readiness.asStateFlow()
@@ -76,36 +75,65 @@ class LocalInferenceRepository(
   val backendCapabilities: StateFlow<List<BackendCapability>> = _backendCapabilities.asStateFlow()
   private val _selectedBackend = MutableStateFlow(readBackend())
   val selectedBackend: StateFlow<InferenceBackend> = _selectedBackend.asStateFlow()
-  val modelId: String get() = descriptorProvider().id
-  val modelName: String get() = descriptorProvider().displayName
+  private val _selectedEngine = MutableStateFlow(readEngine())
+  val selectedEngine: StateFlow<LocalInferenceEngine> = _selectedEngine.asStateFlow()
 
-  /** Loads the already-installed model if necessary. This never requests a download. */
+  val modelId: String get() = _selectedModel.value?.repoId.orEmpty()
+  val modelName: String get() = _selectedModel.value?.repoId ?: "No model selected"
+
+  /** Loads the currently selected model/engine if necessary. This never requests a download. */
   suspend fun prepare(): Boolean = engineMutex.withLock {
-    prepareLocked(selectedBackend.value, allowGenerationLease = false)
+    prepareLocked(selectedEngine.value, selectedModel.value, selectedBackend.value, allowGenerationLease = false)
   }
 
   private suspend fun prepareForBackend(backend: InferenceBackend): Boolean = engineMutex.withLock {
-    prepareLocked(backend, allowGenerationLease = true)
+    prepareLocked(selectedEngine.value, selectedModel.value, backend, allowGenerationLease = true)
   }
 
-  private suspend fun prepareLocked(backend: InferenceBackend, allowGenerationLease: Boolean): Boolean {
-    val installedDirectory = modelDirectoryProvider()
-    if (!deliveryState.value.isInstalled || installedDirectory == null) {
-      _readiness.value = readinessState(error = "Download the local model from Chat first.")
+  private suspend fun prepareLocked(
+    engine: LocalInferenceEngine,
+    model: InstalledModel?,
+    backend: InferenceBackend,
+    allowGenerationLease: Boolean,
+  ): Boolean {
+    if (model == null) {
+      _readiness.value = readinessState(error = NO_MODEL_ERROR)
+      return false
+    }
+    if (model.engine != engine) {
+      _readiness.value = readinessState(
+        error = "The selected model ${model.repoId} is installed for ${model.engine.displayName}. " +
+          "Switch the engine to ${model.engine.displayName} or select an ${engine.displayName} model in Model Hub. No engine fallback was performed.",
+      )
+      return false
+    }
+    val modelDir = modelDirectoryProvider(engine, model)
+    if (modelDir == null) {
+      _readiness.value = readinessState(
+        error = "The installed files for ${model.repoId} are missing or incomplete. " +
+          "Open Model Hub to verify or download this model again.",
+      )
+      return false
+    }
+    if (engine != LocalInferenceEngine.MNN) {
+      _readiness.value = readinessState(
+        error = "${engine.displayName} execution is unavailable: ONNX Runtime with the NeuroPilot provider is not packaged in this build. " +
+          "The model files are installed, but no inference can run. No engine fallback was performed.",
+      )
       return false
     }
     if (!allowGenerationLease && generationLease.isLocked) {
       _readiness.value = readinessState(
-        ready = engine?.readiness?.value is ModelReadiness.Ready,
+        ready = this.engine?.readiness?.value is ModelReadiness.Ready,
         generating = true,
         error = "The local model is busy with another request.",
       )
       return false
     }
 
-    val current = engine
-    if (current != null && engineDirectory == installedDirectory && engineBackend == backend &&
-      current.readiness.value is ModelReadiness.Ready
+    val current = this.engine
+    if (current != null && engineDirectory == modelDir && engineBackend == backend && engineEngine == engine &&
+      engineModel?.repoId == model.repoId && current.readiness.value is ModelReadiness.Ready
     ) {
       _readiness.value = readinessState(ready = true)
       return true
@@ -115,10 +143,12 @@ class LocalInferenceRepository(
     }
     current?.release()
     _readiness.value = readinessState(loading = true)
-    val created = engineFactory(installedDirectory, cacheDirectory, backend)
-    engine = created
-    engineDirectory = installedDirectory
+    val created = engineFactory(engine, model, modelDir, cacheDirectory, backend)
+    this.engine = created
+    engineDirectory = modelDir
     engineBackend = backend
+    engineEngine = engine
+    engineModel = model
     return try {
       withContext(Dispatchers.IO) { created.load() }
       if (backend == selectedBackend.value) {
@@ -197,7 +227,7 @@ class LocalInferenceRepository(
         return Result.failure(IllegalStateException(_readiness.value.errorMessage ?: "The local model is unavailable."))
       }
       _readiness.value = readinessState(ready = true, generating = true)
-      val active = engine ?: return Result.failure(IllegalStateException("The local model is unavailable."))
+      val active = this.engine ?: return Result.failure(IllegalStateException("The local model is unavailable."))
       val output = StringBuilder()
       var completed = false
       var stats: GenerationStats? = null
@@ -222,21 +252,21 @@ class LocalInferenceRepository(
     } finally {
       activeConsumer = null
       generationLease.unlock()
-      _readiness.value = readinessState(ready = engine?.readiness?.value is ModelReadiness.Ready)
+      _readiness.value = readinessState(ready = this.engine?.readiness?.value is ModelReadiness.Ready)
     }
   }
 
   fun cancelChatGeneration() {
-    if (activeConsumer == Consumer.CHAT) engine?.cancelGeneration()
+    if (activeConsumer == Consumer.CHAT) this.engine?.cancelGeneration()
   }
 
   /** Cancels the active Chat, Gmail or benchmark request at the native engine. */
   fun cancelActiveGeneration() {
-    engine?.cancelGeneration()
+    this.engine?.cancelGeneration()
   }
 
   fun cancelBenchmarkGeneration() {
-    if (activeConsumer == Consumer.BENCHMARK) engine?.cancelGeneration()
+    if (activeConsumer == Consumer.BENCHMARK) this.engine?.cancelGeneration()
   }
 
   /** Changes the app-wide backend under the same exclusive lease as inference. */
@@ -252,11 +282,11 @@ class LocalInferenceRepository(
     return try {
       engineMutex.withLock {
         val previousBackend = _selectedBackend.value
-        if (engine != null && engineBackend == previousBackend) {
-          pendingChatHistory = engine?.snapshotChatHistory().orEmpty()
+        if (this.engine != null && engineBackend == previousBackend) {
+          pendingChatHistory = this.engine?.snapshotChatHistory().orEmpty()
         }
-        engine?.release()
-        engine = null
+        this.engine?.release()
+        this.engine = null
         engineDirectory = null
         engineBackend = null
         _selectedBackend.value = backend
@@ -264,6 +294,69 @@ class LocalInferenceRepository(
           _selectedBackend.value = previousBackend
           return@withLock Result.failure(IllegalStateException("The backend preference could not be saved."))
         }
+        Result.success(Unit)
+      }
+    } catch (error: Exception) {
+      Result.failure(error)
+    } finally {
+      generationLease.unlock()
+      _readiness.value = readinessState()
+    }
+  }
+
+  /** Selects an engine family independently from the MNN CPU/GPU/NPU backend preference. */
+  suspend fun selectEngine(engine: LocalInferenceEngine): Result<Unit> {
+    if (engine == selectedEngine.value) return Result.success(Unit)
+    if (!generationLease.tryLock()) {
+      return Result.failure(IllegalStateException("The local model is busy with another request."))
+    }
+    return try {
+      engineMutex.withLock {
+        val previous = _selectedEngine.value
+        if (this.engine != null && engineBackend == selectedBackend.value) {
+          pendingChatHistory = this.engine?.snapshotChatHistory().orEmpty()
+        }
+        this.engine?.release()
+        this.engine = null
+        engineDirectory = null
+        engineBackend = null
+        engineEngine = null
+        _selectedEngine.value = engine
+        if (!preferences.putString(ENGINE_PREFERENCE_KEY, engine.name)) {
+          _selectedEngine.value = previous
+          return@withLock Result.failure(IllegalStateException("The inference engine preference could not be saved."))
+        }
+        Result.success(Unit)
+      }
+    } catch (error: Exception) {
+      Result.failure(error)
+    } finally {
+      generationLease.unlock()
+      _readiness.value = readinessState()
+    }
+  }
+
+  /** Selects an installed model as the active inference model. Engine and model are independent. */
+  suspend fun selectModel(model: InstalledModel?): Result<Unit> {
+    val currentModel = _selectedModel.value
+    if (currentModel?.repoId == model?.repoId && currentModel?.installedAtMs == model?.installedAtMs) {
+      return Result.success(Unit)
+    }
+    if (!generationLease.tryLock()) {
+      return Result.failure(IllegalStateException("The local model is busy with another request."))
+    }
+    return try {
+      engineMutex.withLock {
+        if (this.engine != null && engineBackend == selectedBackend.value) {
+          pendingChatHistory = this.engine?.snapshotChatHistory().orEmpty()
+        }
+        this.engine?.release()
+        this.engine = null
+        engineDirectory = null
+        engineBackend = null
+        engineEngine = null
+        engineModel = null
+        _selectedModel.value = model
         Result.success(Unit)
       }
     } catch (error: Exception) {
@@ -287,6 +380,7 @@ class LocalInferenceRepository(
       emit(GenerationEvent.Failure(_readiness.value.errorMessage ?: "The local model is unavailable."))
       return@flow
     }
+    val activeEngine = this@LocalInferenceRepository.engine
     if (!generationLease.tryLock()) {
       emit(GenerationEvent.Failure("The local model is busy with another request."))
       return@flow
@@ -294,9 +388,8 @@ class LocalInferenceRepository(
     activeConsumer = consumer
     _readiness.value = readinessState(ready = true, generating = true)
     try {
-      val active = engine
-      if (active == null) emit(GenerationEvent.Failure("The local model is unavailable."))
-      else generate(active).collect {
+      if (activeEngine == null) emit(GenerationEvent.Failure("The local model is unavailable."))
+      else generate(activeEngine).collect {
         emit(if (it is GenerationEvent.Complete && it.stats != null) {
           it.copy(stats = it.stats.copy(modelId = modelId))
         } else it)
@@ -304,7 +397,7 @@ class LocalInferenceRepository(
     } finally {
       activeConsumer = null
       generationLease.unlock()
-      _readiness.value = readinessState(ready = engine?.readiness?.value is ModelReadiness.Ready)
+      _readiness.value = readinessState(ready = activeEngine?.readiness?.value is ModelReadiness.Ready)
     }
   }
 
@@ -313,15 +406,18 @@ class LocalInferenceRepository(
     ready: Boolean = false,
     generating: Boolean = false,
     error: String? = null,
-  ) = LocalInferenceReadiness(
-    modelId = descriptorProvider().id,
-    modelName = descriptorProvider().displayName,
-    isInstalled = deliveryState.value.isInstalled,
-    isLoading = loading,
-    isReady = ready,
-    isGenerating = generating,
-    errorMessage = error,
-  )
+  ): LocalInferenceReadiness {
+    val model = _selectedModel.value
+    return LocalInferenceReadiness(
+      modelId = model?.repoId.orEmpty(),
+      modelName = model?.repoId ?: "No model selected",
+      isInstalled = model != null && modelDirectoryProvider(model.engine, model) != null,
+      isLoading = loading,
+      isReady = ready,
+      isGenerating = generating,
+      errorMessage = error,
+    )
+  }
 
   private fun readBackend(): InferenceBackend {
     val stored = preferences.getString(BACKEND_PREFERENCE_KEY)
@@ -331,12 +427,25 @@ class LocalInferenceRepository(
     return if (support) stored else InferenceBackend.CPU
   }
 
+  private fun readEngine(): LocalInferenceEngine = preferences.getString(ENGINE_PREFERENCE_KEY)
+    ?.let { runCatching { LocalInferenceEngine.valueOf(it) }.getOrNull() }
+    ?: LocalInferenceEngine.MNN
+
   private enum class Consumer { CHAT, ISOLATED, BENCHMARK }
 
   private companion object {
     const val BACKEND_PREFERENCE_KEY = "local_inference_backend"
+    const val ENGINE_PREFERENCE_KEY = "local_inference_engine"
+    const val NO_MODEL_ERROR =
+      "No on-device model is selected. Open Model Hub, download a compatible model, and select it."
   }
 }
+
+private val LocalInferenceEngine.displayName: String
+  get() = when (this) {
+    LocalInferenceEngine.MNN -> "MNN"
+    LocalInferenceEngine.ONNX_NEUROPILOT -> "ONNX Runtime · NeuroPilot"
+  }
 
 /** Narrow seam that keeps the app-scoped service testable without a native runtime. */
 interface LocalGenerationEngine : AutoCloseable {

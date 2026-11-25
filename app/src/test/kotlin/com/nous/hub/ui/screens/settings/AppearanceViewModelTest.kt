@@ -79,6 +79,7 @@ class AppearanceViewModelTest {
         HubCard.SOCIAL,
         HubCard.INSTAGRAM,
         HubCard.MAIL,
+        HubCard.GMAIL,
         HubCard.TASKS,
       ),
       hub.cards.value,

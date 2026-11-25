@@ -48,6 +48,9 @@ import com.nous.hub.ui.screens.services.ServicesScreen
 import com.nous.hub.ui.screens.services.ServicesViewModel
 import com.nous.hub.ui.screens.chat.ChatScreen
 import com.nous.hub.ui.screens.chat.ChatViewModel
+import com.nous.hub.ui.screens.modelhub.ModelHubScreen
+import com.nous.hub.ui.screens.modelhub.ModelHubViewModel
+import com.nous.hub.data.modelhub.ModelDownloadManager
 import com.nous.hub.ui.screens.settings.AppearanceViewModel
 import com.nous.hub.ui.screens.settings.SettingsScreen
 
@@ -91,6 +94,18 @@ fun MainNavigation(injectedWeatherViewModel: WeatherViewModel? = null) {
   val settingsViewModel: AppearanceViewModel =
     viewModel { AppearanceViewModel(NousGraph.appearanceRepository, NousGraph.hubRepository, overlayViewModel::notify) }
 
+  val context = LocalContext.current
+  val modelDownloadManager: ModelDownloadManager = NousGraph.modelDownloadManager
+
+  val modelHubViewModel: ModelHubViewModel =
+    viewModel {
+      ModelHubViewModel(
+        NousGraph.localInferenceRepository,
+        NousGraph.modelLibraryRepository,
+        modelDownloadManager,
+      )
+    }
+
   // The live weather slice: one ViewModel + one permission launcher for the whole
   // app, so the Hub card and the Settings row share a single permission path.
   // `injectedWeatherViewModel` exists so an instrumented shell test can supply a
@@ -99,12 +114,11 @@ fun MainNavigation(injectedWeatherViewModel: WeatherViewModel? = null) {
   // S-1: the ViewModel is Activity-retained, so it receives a gateway that keeps
   // the Activity in a WeakReference only. The gateway is pointed at the live owner
   // here (UI boundary) and re-pointed on every rotation below.
-  val context = LocalContext.current
   val density = LocalDensity.current
   val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
   val hostActivity = context.findActivity()
   val chatViewModel: ChatViewModel = viewModel {
-    ChatViewModel(NousGraph.modelDeliveryRepository, NousGraph.localInferenceRepository)
+    ChatViewModel(NousGraph.localInferenceRepository, NousGraph.modelLibraryRepository)
   }
   val chatState by chatViewModel.uiState.collectAsStateWithLifecycle()
   val weatherViewModel =
@@ -192,13 +206,14 @@ fun MainNavigation(injectedWeatherViewModel: WeatherViewModel? = null) {
                   onPromptChange = chatViewModel::updatePrompt,
                   onSend = chatViewModel::send,
                   onCancelGeneration = chatViewModel::cancelGeneration,
-                  onDownload = chatViewModel::downloadModel,
-                  onCancelDownload = chatViewModel::cancelDownload,
-                  onConfirmDownload = { hostActivity?.let(chatViewModel::confirmDownload) },
                   onRetryLoad = chatViewModel::retryModelLoad,
                   onSelectBackend = chatViewModel::selectBackend,
                   onRunBenchmark = chatViewModel::runBackendBenchmark,
                   onCancelBenchmark = chatViewModel::cancelBackendBenchmark,
+                  onOpenModelHub = {
+                    backStack.clear()
+                    backStack.add(ModelHubKey(returnToChat = true))
+                  },
                   onA2uiAction = chatViewModel::onA2uiAction,
                   onA2uiDataChange = chatViewModel::onA2uiDataChange,
                 )
@@ -212,7 +227,21 @@ fun MainNavigation(injectedWeatherViewModel: WeatherViewModel? = null) {
                 SettingsScreen(
                   weatherViewModel = weatherViewModel,
                   weatherActions = weatherActions,
+                  onOpenModelHub = {
+                    backStack.clear()
+                    backStack.add(ModelHubKey(returnToChat = false))
+                  },
                   viewModel = settingsViewModel,
+                )
+              }
+              entry<ModelHubKey> {
+                ModelHubScreen(
+                  viewModel = modelHubViewModel,
+                  onBack = { backStack.removeLastOrNull() },
+                  onOpenChat = {
+                    backStack.clear()
+                    backStack.add(ChatKey)
+                  },
                 )
               }
             },

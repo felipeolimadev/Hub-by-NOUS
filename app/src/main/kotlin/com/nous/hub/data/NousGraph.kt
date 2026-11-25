@@ -1,10 +1,17 @@
 package com.nous.hub.data
 
 import android.content.Context
-import java.io.File
-import com.nous.hub.data.persistence.SharedPreferencesStore
-import com.nous.hub.data.modeldelivery.ModelDeliveryRepository
+import com.nous.hub.BuildConfig
+import com.nous.hub.data.ai.BackendCapability
+import com.nous.hub.data.ai.InferenceBackend
+import com.nous.hub.data.ai.LocalInferenceEngine
 import com.nous.hub.data.ai.LocalInferenceRepository
+import com.nous.hub.data.ai.MnnChatEngine
+import com.nous.hub.data.ai.OnnxChatEngine
+import com.nous.hub.data.modelhub.LocalModelLibraryRepository
+import com.nous.hub.data.modelhub.ModelDownloadManager
+import com.nous.hub.data.modelhub.ModelPackageStore
+import com.nous.hub.data.persistence.SharedPreferencesStore
 import com.nous.hub.data.repository.HubRepository
 import com.nous.hub.data.repository.InMemoryHubRepository
 import com.nous.hub.data.settings.AppearanceRepository
@@ -15,7 +22,7 @@ import com.nous.hub.data.weather.DefaultWeatherRepository
 import com.nous.hub.data.weather.OpenMeteoWeatherService
 import com.nous.hub.data.weather.WeatherPreferences
 import com.nous.hub.data.weather.WeatherRepository
-import com.nous.hub.BuildConfig
+import java.io.File
 
 /**
  * The app's tiny service locator — the Compose equivalent of the React
@@ -36,12 +43,16 @@ import com.nous.hub.BuildConfig
  */
 object NousGraph {
 
-  private var appContext: Context? = null
+  private var installedContext: Context? = null
 
   /** Idempotent; safe to call from every Activity creation. */
   fun install(context: Context) {
-    appContext = context.applicationContext
+    installedContext = context.applicationContext
   }
+
+  /** Application context, available after [install]. */
+  val appContext: Context
+    get() = requireContext()
 
   /** Preferences only: accent, haptics, hub layout, tasks, weather prefs (P-1…P-7). */
   private val settingsStore: SharedPreferencesStore
@@ -82,22 +93,50 @@ object NousGraph {
     )
   }
 
-  /** Local model downloads shared by the Chat destination for the Activity lifetime. */
-  val modelDeliveryRepository: ModelDeliveryRepository by lazy {
-    ModelDeliveryRepository(requireContext())
+  /** App-private storage for Hugging Face model packages (`filesDir/models`). */
+  val modelPackageStore: ModelPackageStore by lazy {
+    ModelPackageStore(File(requireContext().filesDir, "models"))
   }
 
-  /** One installed MNN engine shared by Chat and isolated on-device consumers. */
+  /** Persistent, resumable downloads from Hugging Face. Survives process death. */
+  val modelDownloadManager: ModelDownloadManager by lazy {
+    ModelDownloadManager(requireContext(), modelPackageStore)
+  }
+
+  /** Persisted installed-model library (engine-aware, survives engine switches). */
+  val modelLibraryRepository: LocalModelLibraryRepository by lazy {
+    LocalModelLibraryRepository(requireContext())
+  }
+
+  /** One installed inference engine shared by Chat, Gmail and isolated consumers. */
   val localInferenceRepository: LocalInferenceRepository by lazy {
     LocalInferenceRepository(
-      modelDeliveryRepository,
-      File(requireContext().cacheDir, "local-inference"),
+      cacheDirectory = File(requireContext().cacheDir, "local-inference"),
+      // The directory comes from the verified Hugging Face package only. There is no
+      // Play Asset Delivery path and no silent fallback to another location.
+      modelDirectoryProvider = { _, model ->
+        model?.let { modelPackageStore.installedDirectory(it.repoId) }
+      },
+      engineFactory = { engine, _, modelDir, cache, backend ->
+        when (engine) {
+          LocalInferenceEngine.MNN -> MnnChatEngine(
+            modelDir,
+            cache,
+            backend = backend ?: InferenceBackend.CPU,
+          )
+          LocalInferenceEngine.ONNX_NEUROPILOT -> OnnxChatEngine(
+            modelDir,
+            cache,
+            requireContext().applicationContext,
+          )
+        }
+      },
       preferences = inferenceSettingsStore,
       capabilityProvider = {
         listOf(
-          com.nous.hub.data.ai.BackendCapability(com.nous.hub.data.ai.InferenceBackend.CPU, true),
-          com.nous.hub.data.ai.BackendCapability(
-            com.nous.hub.data.ai.InferenceBackend.GPU,
+          BackendCapability(InferenceBackend.CPU, true),
+          BackendCapability(
+            InferenceBackend.GPU,
             BuildConfig.MNN_OPENCL_PACKAGED,
             if (BuildConfig.MNN_OPENCL_PACKAGED) {
               "OpenCL is packaged experimentally. MNN 3.6.2 does not expose per-operation placement; results may include CPU fallback."
@@ -105,8 +144,8 @@ object NousGraph {
               "This app build does not include an OpenCL runtime."
             },
           ),
-          com.nous.hub.data.ai.BackendCapability(
-            com.nous.hub.data.ai.InferenceBackend.NPU,
+          BackendCapability(
+            InferenceBackend.NPU,
             false,
             "No supported, verified NPU execution path is packaged for this model/device.",
           ),
@@ -116,5 +155,5 @@ object NousGraph {
   }
 
   private fun requireContext(): Context =
-    appContext ?: error("NousGraph.install(context) must run before the graph is used")
+    installedContext ?: error("NousGraph.install(context) must run before the graph is used")
 }

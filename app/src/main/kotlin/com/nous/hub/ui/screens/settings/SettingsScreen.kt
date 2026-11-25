@@ -108,6 +108,7 @@ import kotlinx.coroutines.flow.stateIn
 fun SettingsScreen(
   weatherViewModel: WeatherViewModel,
   weatherActions: WeatherActions,
+  onOpenModelHub: () -> Unit = {},
   modifier: Modifier = Modifier,
   viewModel: AppearanceViewModel =
     viewModel {
@@ -148,6 +149,9 @@ fun SettingsScreen(
       nowMillis = nowMillis,
       onTick = { ticker.tick() },
     )
+
+    Spacer(Modifier.height(16.dp))
+    ModelHubSettingsRow(onClick = onOpenModelHub)
 
     Spacer(Modifier.height(16.dp))
 
@@ -255,6 +259,24 @@ fun SettingsScreen(
       color = NousSettingsNote,
       modifier = Modifier.padding(top = 20.dp),
     )
+  }
+}
+
+@Composable
+private fun ModelHubSettingsRow(onClick: () -> Unit) {
+  Row(
+    modifier = Modifier.fillMaxWidth()
+      .background(NousSurface, RoundedCornerShape(24.dp))
+      .border(1.dp, NousCardBorder, RoundedCornerShape(24.dp))
+      .nousClickable(onClick = onClick)
+      .padding(horizontal = 19.dp, vertical = 20.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Column(modifier = Modifier.weight(1f)) {
+      Text("Model Hub", style = NousCardTextStyles.SettingsTitle, color = NousTextPrimary)
+      Text("Browse and manage on-device models", style = NousCardTextStyles.SettingsSubtitle, color = NousSettingsSubtitle, modifier = Modifier.padding(top = 7.dp))
+    }
+    Text("Open", style = NousCardTextStyles.OutlineButton, color = accentColor())
   }
 }
 
