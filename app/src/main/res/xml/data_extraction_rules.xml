@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Data extraction rules for API 31+ (the API ≤ 30 equivalent is
+  res/xml/backup_rules.xml; both are wired in AndroidManifest.xml).
+
+  `nous_weather_cache.xml` is the location-derived weather snapshot. It is
+  excluded from cloud backup AND from device transfer: it holds the sanitised
+  place name for the weather at the user's area, and that is the one persisted
+  value describing where they are. The disclosure (rev 5 §5.3) says exactly this
+  — saved in the weather cache, excluded from cloud backup, deleted with the
+  weather data — and makes no claim about device transfer in either direction.
+
+  `nous_settings.xml` (preferences only, P-1…P-7 plus the two Instagram flags whose
+  removal is a later cycle) is not excluded — preferences are expected to follow
+  the user to a new phone.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="nous_weather_cache.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="nous_weather_cache.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,659 @@
+{
+  "schema": "nous-mnn-perf-matrix-v1",
+  "condition": "cache-absent",
+  "declaredCacheCondition": "absent",
+  "cacheConditionVerifiedAtStart": true,
+  "cacheCreatedDuringRun": false,
+  "repeats": 1,
+  "backends": [
+    "gpu"
+  ],
+  "maxNewTokens": 64,
+  "maxAllTokens": 4096,
+  "promptShapes": [
+    {
+      "id": "short_30t",
+      "chars": 154
+    },
+    {
+      "id": "medium_300t",
+      "chars": 1772
+    },
+    {
+      "id": "long_2500t",
+      "chars": 13080
+    },
+    {
+      "id": "calib_mail32_exact",
+      "chars": 8593
+    }
+  ],
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "2511FPC34G",
+    "device": "klee",
+    "sdkInt": 36,
+    "release": "16"
+  },
+  "runWallMs": 254221,
+  "engineLoads": [
+    {
+      "backend": "gpu",
+      "repeat": 0,
+      "loadWallMs": 1911
+    }
+  ],
+  "coldDefinition": "first use of that (backend,size) shape in this process",
+  "orderPattern": "repetition-major; inside a repetition each shape runs forward then reverse (ABBA), backend order reverses on odd repetitions",
+  "profileCollected": true,
+  "profileTimingSemantics": "host dispatch wall time, not GPU kernel time",
+  "latencyValidity": "INVALID_MNN_GPU_TIME_PROFILE_RUNTIME",
+  "battery": {
+    "startC": 35.3,
+    "endC": 35.3,
+    "deltaC": 0,
+    "startLimitC": 38,
+    "deltaLimitC": 4,
+    "discardRecommended": false,
+    "reasons": [],
+    "excludedFromAggregates": true
+  },
+  "predictions": {
+    "source": "scratch\/backend-attribution\/run1.json + run2.json (warm-up OFF build)",
+    "warmUp": "disabled",
+    "calibrationShape": "calib_mail32_exact",
+    "cachePresent": "gpu\/calib_mail32_exact cold prefill close to the warm value (~19 s) if the tuning cache is the cause",
+    "cacheAbsent": "gpu\/calib_mail32_exact cold prefill ~41-45 s (no tuning cache to reuse)"
+  },
+  "reproduction": {
+    "available": true,
+    "referenceSource": "run1.json\/run2.json, warm-up OFF",
+    "observed": [
+      {
+        "backend": "gpu",
+        "size": "calib_mail32_exact",
+        "coldMs": 41584,
+        "coldRange": "41000..45000",
+        "coldWithinBounds": true,
+        "warmMs": 20488,
+        "warmRange": "18000..20000",
+        "warmWithinBounds": false
+      },
+      {
+        "backend": "gpu",
+        "size": "short_30t",
+        "coldMs": 7636,
+        "coldRange": "1300..1700",
+        "coldWithinBounds": false,
+        "warmMs": 773,
+        "warmRange": "280..360",
+        "warmWithinBounds": false
+      }
+    ],
+    "withinBounds": false,
+    "misses": [
+      "GPU\/calib_mail32_exact warm 20488ms outside 18000..20000",
+      "GPU\/short_30t cold 7636ms outside 1300..1700",
+      "GPU\/short_30t warm 773ms outside 280..360"
+    ],
+    "summary": "GPU\/calib_mail32_exact warm 20488ms outside 18000..20000; GPU\/short_30t cold 7636ms outside 1300..1700; GPU\/short_30t warm 773ms outside 280..360"
+  },
+  "cacheAtStart": [],
+  "cacheAtEnd": [],
+  "samples": [
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 0,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 154,
+      "promptTokens": 54,
+      "generatedTokens": 64,
+      "prefillMs": 7636,
+      "decodeMs": 7859,
+      "ttftMs": null,
+      "tokensPerSecond": 8.14352971115918,
+      "totalMs": 15524,
+      "harnessWallMs": 15546,
+      "outputChars": 238,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 1,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 1772,
+      "promptTokens": 356,
+      "generatedTokens": 64,
+      "prefillMs": 20617,
+      "decodeMs": 7115,
+      "ttftMs": null,
+      "tokensPerSecond": 8.995080815179199,
+      "totalMs": 27771,
+      "harnessWallMs": 27780,
+      "outputChars": 309,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 2,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 13080,
+      "promptTokens": 2512,
+      "generatedTokens": 64,
+      "prefillMs": 68756,
+      "decodeMs": 7812,
+      "ttftMs": null,
+      "tokensPerSecond": 8.19252432155658,
+      "totalMs": 76818,
+      "harnessWallMs": 76845,
+      "outputChars": 276,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 3,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 8593,
+      "promptTokens": 1674,
+      "generatedTokens": 64,
+      "prefillMs": 41584,
+      "decodeMs": 7311,
+      "ttftMs": null,
+      "tokensPerSecond": 8.753932430584051,
+      "totalMs": 49133,
+      "harnessWallMs": 49147,
+      "outputChars": 251,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 4,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 8593,
+      "promptTokens": 1674,
+      "generatedTokens": 64,
+      "prefillMs": 20488,
+      "decodeMs": 6718,
+      "ttftMs": null,
+      "tokensPerSecond": 9.526644834772254,
+      "totalMs": 27283,
+      "harnessWallMs": 27302,
+      "outputChars": 290,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 5,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 13080,
+      "promptTokens": 2512,
+      "generatedTokens": 64,
+      "prefillMs": 32602,
+      "decodeMs": 6870,
+      "ttftMs": null,
+      "tokensPerSecond": 9.315866084425036,
+      "totalMs": 39547,
+      "harnessWallMs": 39555,
+      "outputChars": 346,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 6,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 1772,
+      "promptTokens": 356,
+      "generatedTokens": 64,
+      "prefillMs": 4707,
+      "decodeMs": 6724,
+      "ttftMs": null,
+      "tokensPerSecond": 9.518143961927423,
+      "totalMs": 11460,
+      "harnessWallMs": 11467,
+      "outputChars": 334,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    },
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 7,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 154,
+      "promptTokens": 54,
+      "generatedTokens": 43,
+      "prefillMs": 773,
+      "decodeMs": 3745,
+      "ttftMs": null,
+      "tokensPerSecond": 11.481975967957275,
+      "totalMs": 4541,
+      "harnessWallMs": 4554,
+      "outputChars": 157,
+      "stopReason": "model stop token",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [],
+      "cacheAfter": []
+    }
+  ],
+  "aggregates": [
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 7636,
+        "min": 7636,
+        "max": 7636
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 7859,
+        "min": 7859,
+        "max": 7859
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 8.14352971115918,
+        "min": 8.14352971115918,
+        "max": 8.14352971115918
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 15546,
+        "min": 15546,
+        "max": 15546
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 773,
+        "min": 773,
+        "max": 773
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 3745,
+        "min": 3745,
+        "max": 3745
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 11.481975967957275,
+        "min": 11.481975967957275,
+        "max": 11.481975967957275
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 4554,
+        "min": 4554,
+        "max": 4554
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 20617,
+        "min": 20617,
+        "max": 20617
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 7115,
+        "min": 7115,
+        "max": 7115
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 8.995080815179199,
+        "min": 8.995080815179199,
+        "max": 8.995080815179199
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 27780,
+        "min": 27780,
+        "max": 27780
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 4707,
+        "min": 4707,
+        "max": 4707
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6724,
+        "min": 6724,
+        "max": 6724
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.518143961927423,
+        "min": 9.518143961927423,
+        "max": 9.518143961927423
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 11467,
+        "min": 11467,
+        "max": 11467
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 68756,
+        "min": 68756,
+        "max": 68756
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 7812,
+        "min": 7812,
+        "max": 7812
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 8.19252432155658,
+        "min": 8.19252432155658,
+        "max": 8.19252432155658
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 76845,
+        "min": 76845,
+        "max": 76845
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 32602,
+        "min": 32602,
+        "max": 32602
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6870,
+        "min": 6870,
+        "max": 6870
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.315866084425036,
+        "min": 9.315866084425036,
+        "max": 9.315866084425036
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 39555,
+        "min": 39555,
+        "max": 39555
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 41584,
+        "min": 41584,
+        "max": 41584
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 7311,
+        "min": 7311,
+        "max": 7311
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 8.753932430584051,
+        "min": 8.753932430584051,
+        "max": 8.753932430584051
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 49147,
+        "min": 49147,
+        "max": 49147
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 20488,
+        "min": 20488,
+        "max": 20488
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6718,
+        "min": 6718,
+        "max": 6718
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.526644834772254,
+        "min": 9.526644834772254,
+        "max": 9.526644834772254
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 27302,
+        "min": 27302,
+        "max": 27302
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+ACTIVITY MANAGER LAST ANR (dumpsys activity lastanr)
+  ANR time: 24 de nov. de 2026 11:46:29
+  Reason: Input dispatching timed out (abe839b com.nous.hub/com.nous.hub.MainActivity is not responding. Waited 5000ms for MotionEvent(action=UP)).
+
+  * Task{d723499 #30179 type=standard A=10841:com.nous.hub U=0 visible=true visibleRequested=true mode=fullscreen translucent=false sz=1}
+    mLastNonFullscreenBounds=Rect(319, 796 - 950, 2064)
+    isSleeping=false
+    topResumedActivity=ActivityRecord{120142819 u0 com.nous.hub/.MainActivity t30179}
+
+  mLastHomeActivityStartResult=0
+  mLastStarter:
+    mCurrentUser=0
+    mLastStartReason=startActivityAsUser
+    mLastStartActivityTimeMs=24 de nov. de 2026 11:41:57
+    mLastStartActivityResult=0
+    mStartActivity:
+      packageName=com.nous.hub processName=com.nous.hub
+      launchedFromUid=2000 launchedFromPackage=com.android.shell launchedFromFeature=null userId=0
+      app=ProcessRecord{e0b300e 31715:com.nous.hub/u0a841}
+      Intent { flg=0x10000000 xflg=0x5 cmp=com.nous.hub/.MainActivity }
+      rootOfTask=true task=Task{d723499 #30179 type=standard A=10841:com.nous.hub}
+      taskAffinity=10841:com.nous.hub
+      mActivityComponent=com.nous.hub/.MainActivity
+      baseDir=/data/app/~~4yG6zHT8905ktPTNU86nGw==/com.nous.hub-HHahtrZL4NSqNZWj56_wzg==/base.apk
+      dataDir=/data/user/0/com.nous.hub
+      splitDir=[/data/app/~~4yG6zHT8905ktPTNU86nGw==/com.nous.hub-HHahtrZL4NSqNZWj56_wzg==/split_config.arm64_v8a.apk, /data/app/~~4yG6zHT8905ktPTNU86nGw==/com.nous.hub-HHahtrZL4NSqNZWj56_wzg==/split_config.pt.apk, /data/app/~~4yG6zHT8905ktPTNU86nGw==/com.nous.hub-HHahtrZL4NSqNZWj56_wzg==/split_config.xxhdpi.apk]
+      stateNotNeeded=false componentSpecified=true mActivityType=standard
+      compat={520dpi} theme=0x7f0e0009
+      mLastReportedConfigurations:
+        mGlobalConfig={0.9 724mcc5mnc [pt_BR] masculine ldltr sw390dp w390dp h848dp 520dpi nrml long hdr widecg port night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1268, 2756) mAppBounds=Rect(0, 0 - 1268, 2756) mMaxBounds=Rect(0, 0 - 1268, 2756) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.32 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}
+        mOverrideConfig={0.9 724mcc5mnc [pt_BR] masculine ldltr sw390dp w390dp h848dp 520dpi nrml long hdr widecg port night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1268, 2756) mAppBounds=Rect(0, 0 - 1268, 2756) mMaxBounds=Rect(0, 0 - 1268, 2756) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.2 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}
+      mLastReportedActivityWindowInfo=ActivityWindowInfo{isEmbedded=false, taskBounds=Rect(0, 0 - 1268, 2756), taskFragmentBounds=Rect(0, 0 - 1268, 2756), inOwnOrganizerProcess=true}
+      CurrentConfiguration={0.9 724mcc5mnc [pt_BR] masculine ldltr sw390dp w390dp h848dp 520dpi nrml long hdr widecg port night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1268, 2756) mAppBounds=Rect(0, 0 - 1268, 2756) mMaxBounds=Rect(0, 0 - 1268, 2756) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=standard mAlwaysOnTop=undefined mRotation=ROTATION_0 mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.2 fontWeightAdjustment=0/d/o themeChanged=0 themeChangedFlags=0 display=0 extraData = Bundle[{}] screenType=0/o}
+      RequestedOverrideConfiguration={0.0 ?mcc0mnc ?localeList masculine ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mActivityType=standard mAlwaysOnTop=undefined mRotation=undefined mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} ?fontWeightAdjustment/0/0 themeChanged=0 themeChangedFlags=0 display=-1 extraData = Bundle[{}] screenType=-2/0}
+      ResolvedOverrideConfiguration={0.0 ?mcc0mnc ?localeList masculine ?layoutDir ?swdp ?wdp ?hdp ?density ?lsize ?long ?ldr ?wideColorGamut ?orien ?uimode ?night ?touch ?keyb/?/? ?nav/? winConfig={ mBounds=Rect(0, 0 - 0, 0) mAppBounds=null mMaxBounds=Rect(0, 0 - 0, 0) mDisplayRotation=undefined mWindowingMode=undefined mActivityType=undefined mAlwaysOnTop=undefined mRotation=undefined mInSplitScreen=false letterBoxed=false foScaled=false isSpecificEmbedded=false embeddingScale=1.0} s.2 ?fontWeightAdjustment/0/0 themeChanged=0 themeChangedFlags=0 display=-1 extraData = Bundle[{}] screenType=-2/0}
+      taskDescription: label="null" icon=null iconResource=/0 iconFilename=null primaryColor=ff212121
+        backgroundColor=ff303030 statusBarColor=ff0c0e12 navigationBarColor=ff0c0e12
+       backgroundColorFloating=ff424242
+      launchFailed=false launchCount=1 lastLaunchTime=-4m31s809ms
+      mHaveState=false mIcicle=null
+      state=RESUMED delayedResume=false finishing=false
+      keysPaused=false inHistory=true idle=true
+      occludesParent=true mNoDisplay=false immersive=false launchMode=0
+      mActivityType=standard
+      windows=[Window{abe839b u0 com.nous.hub/com.nous.hub.MainActivity}]
+      windowType=2
+      mOccludesParent=true
+      overrideOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      requestedOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      mVisibleRequested=true mVisible=true mClientVisible=true reportedDrawn=true reportedVisible=true
+      mNumInterestingWindows=1 mNumDrawnWindows=1 allDrawn=true)
+      startingData=null firstWindowDrawn=true
+      nowVisible=true lastVisibleTime=-4m31s296ms
+      resizeMode=RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION
+      mLastReportedMultiWindowMode=false mLastReportedPictureInPictureMode=false
+      supportsSizeChanges=SIZE_CHANGES_UNSUPPORTED_METADATA
+      configChanges=0x3
+      neverSandboxDisplayApis=false
+      alwaysSandboxDisplayApis=false
+      isTransparentPolicyRunning=false
+      areBoundsLetterboxed=false
+      isLetterboxRunning=false
+      mIsCastMode=false
+      mOriginScreenOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      mOriginRequestOrientation=SCREEN_ORIENTATION_UNSPECIFIED
+      mMiuiConfigFlag=1
+      isEmbedded=false
+      originCanShowWhenLocked=false canShowWhenLocked=false containsShowWhenLockedWindow=false containsDismissKeyguardWindow=false
+    mIntent=Intent { flg=0x10000000 xflg=0x5 cmp=com.nous.hub/.MainActivity }
+    mLaunchMode=LAUNCH_MULTIPLE    mLaunchFlags=0x10000000 mDoResume=true mAddingToTask=true mInTaskFragment=null
+
+  ResumedActivity: ActivityRecord{120142819 u0 com.nous.hub/.MainActivity t30179}
+  LockTaskController:
+    mLockTaskModeState=NONE
+    mLockTaskModeTasks=
+    mLockTaskPackages (userId:packages)=
+
+  KeyguardController:
+    mKeyguardShowing=false
+    mAodShowing=false
+    mKeyguardGoingAway=false
+   KeyguardShowing=false AodShowing=false KeyguardGoingAway=false DismissalRequested=false  Occluded=false DismissingKeyguardActivity=null TurnScreenOnActivity=null at display=0
+   KeyguardShowing=false AodShowing=false KeyguardGoingAway=false DismissalRequested=false  Occluded=false DismissingKeyguardActivity=null TurnScreenOnActivity=null at display=2
+    mDismissalRequested=false
+
+-------------------------------------------------------------------------------
+

@@ -1,0 +1,47 @@
+diff --git a/transformers/llm/engine/include/llm/llm.hpp b/transformers/llm/engine/include/llm/llm.hpp
+index e188daf..e734a79 100644
+--- a/transformers/llm/engine/include/llm/llm.hpp
++++ b/transformers/llm/engine/include/llm/llm.hpp
+@@ -217,6 +217,9 @@ public:
+     const LlmContext* getContext() const {
+         return mContext.get();
+     }
++    // Returns the last profiled GPU execution time from the LLM runtime, or -1
++    // when the runtime does not expose GPU timestamps.
++    float getRuntimeLastGpuTimeMs() const;
+     const std::shared_ptr<Express::Executor>& getExecutor() const {
+         return mExecutor;
+     }
+diff --git a/transformers/llm/engine/src/llm.cpp b/transformers/llm/engine/src/llm.cpp
+index 2477b75..6d89328 100644
+--- a/transformers/llm/engine/src/llm.cpp
++++ b/transformers/llm/engine/src/llm.cpp
+@@ -16,8 +16,10 @@
+ #include <MNN/AutoTime.hpp>
+ #include "core/TensorUtils.hpp"
+ #include "core/AttentionMaskConvention.hpp"
++#include "core/Backend.hpp"
+ #include "cpp/ExprDebug.hpp"
+ #include "llm/llm.hpp"
++#include "RuntimeAttr.hpp"
+ #include "kvmeta.hpp"
+ #include "llmconfig.hpp"
+ #include "tokenizer/tokenizer.hpp"
+@@ -174,6 +176,17 @@ void Llm::setDebugCallback(MNN::TensorCallBackWithInfo&& before, MNN::TensorCall
+     mExecutor->setCallBack(std::move(before), std::move(after));
+ }
+ 
++float Llm::getRuntimeLastGpuTimeMs() const {
++    if (!mRuntimeManager) {
++        return -1.0f;
++    }
++    const auto* runtimeAttr = mRuntimeManager->getInside();
++    if (runtimeAttr == nullptr || runtimeAttr->mInfo == nullptr) {
++        return -1.0f;
++    }
++    return runtimeAttr->mInfo->onGetLastGpuTimeMs();
++}
++
+ bool Llm::generateTTS(const std::string& text, const std::string& language, int max_new_tokens,
+                       const std::string& ref_audio) {
+     (void)text;

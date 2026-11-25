@@ -1,0 +1,144 @@
+# NOUS — Personal OS V. 1.0 (Android)
+
+> **Leia este arquivo ANTES de começar qualquer trabalho no projeto.**
+> Ele contém todo o contexto da entrega, decisões, armadilhas do ambiente e comandos — para você não perder tempo procurando.
+
+## 1. O que é este projeto
+
+App Android **nativo**, port fiel de um protótipo web completo feito em Figma Make.
+
+- **Status: ENTREGUE E VERIFICADO** (build verde, 46/46 testes, UAT ao vivo em device físico — Poco X8 Pro, Android 16 — em 18-19/11/2026).
+- **Stack**: Kotlin + Jetpack Compose + Material 3 + Navigation Compose, Gradle Kotlin DSL, módulo único `:app`.
+- **Identidade**: `applicationId com.nous.hub` · nome "NOUS" · **minSdk 29** · targetSdk/compileSdk = latest stable (decisão do usuário — não mudar).
+- **Dados**: 100% mock in-memory (sem backend, sem Room, sem Firebase). O protótipo é um mock estático — fidelidade é o critério de aceite.
+
+## 2. Fonte da verdade do design (READ-ONLY)
+
+`design\figma\Design-NOUS-Android-Hub\` — protótipo React 19 + Vite + Tailwind 4:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `src\App.tsx` (~1.476 linhas) | TODA a UI: telas, cards, modais, dados, interações, copy verbatim |
+| `src\index.css` (~51 KB) | Tokens exatos: cores, raios, espaçamentos, tipografia |
+| `public\images\lago-di-braies.jpg` | Foto real do card Instagram (já copiada pro app) |
+| `figma-assets\*.png` | Previews internos do Make (referência visual secundária) |
+
+**Figma (se precisar voltar lá):**
+- URL: https://www.figma.com/make/JMF9buO8W04yEeVaC6V3Cs/Design-NOUS-Android-Hub → makeFileKey `JMF9buO8W04yEeVaC6V3Cs`
+- Conta: Felipe Lima (flimatemp@gmail.com), plano "A equipe de Felipe Lima" (`team::1704944852925385192`)
+- **Limitações do MCP p/ Make files**: `create_session`, `get_metadata`, `get_screenshot` NÃO funcionam; `get_design_context` funciona (nodeId `0:1`, `skillNames: "resource:figma-design-to-code"`); fontes legíveis como recursos MCP `file://figma/make/source/{fileKey}/{path}`; binários vêm como base64 `blob`.
+- **O MCP não lista arquivos do time** — fileKey-centric; sem URL não há como encontrar outros arquivos.
+- **Regra de fidelidade**: NUNCA "melhorar" o design. O `App.tsx` é a especificação. Se o código divergir dele, o código está errado.
+
+## 3. Estrutura do código
+
+```
+app\src\main\kotlin\com\nous\hub\
+├── MainActivity.kt, Navigation.kt, NavigationKeys.kt
+├── ui\theme\        → Color.kt (~80 tokens), Type.kt, CardTypography.kt, Shapes.kt, Accent.kt, Theme.kt
+├── ui\components\   → BrandHeader, BrandMarks, MobileBottomNav, PageHeader, NousToggle, NousIcons
+├── ui\screens\      → hub\ (HubScreen, HubCards, HubViewModel), search\, services\, settings\
+├── ui\overlay\      → NousModals (8 modais full-screen), NousToast, OverlayViewModel, CardGestures
+├── ui\haptics\      → NousHaptics (performHapticFeedback CLOCK_TICK, gated por hapticsEnabled)
+└── data\            → model\Models.kt, mock\MockData.kt, repository\HubRepository.kt,
+                       settings\AppearanceRepository.kt, NousGraph.kt (estado cross-screen)
+```
+
+- Fontes **DM Sans** (body) + **Manrope** (headings, w500) em `app\src\main\res\font\` (Google Fonts, licença OFL).
+- **Zero cores hardcoded fora de `ui\theme\`** — manter essa regra.
+- Screenshots da UAT: `screenshots\nous_01..23.png` (23 imagens, hub/modais/toasts/accent picker).
+
+## 4. Design tokens (valores exatos, verifique em index.css)
+
+| Token | Valor |
+|---|---|
+| Background | `#0c0e12` |
+| Surface | `#161a22` |
+| Texto primário | `#edf0f3` |
+| Texto muted | `#8a8e9a` |
+| Border | `#2c313c` (79% alpha nos cards) |
+| **Accent (MUTÁVEL)** | mint `#c3f0d4` (default) · lavender `#d5c8f4` · blue `#bddbfa` · peach `#f3c9ac` |
+| Toast pill | `#d3e7d9` (light-mint sobre dark) |
+
+- **Tema dark-only** (não existe light mode no protótipo).
+- Accent flui: `AppearanceRepository` (persistente) → `AppearanceViewModel` → `MainActivity` coleta → `NousTheme` retinta o app inteiro AO VIVO.
+- Cards: single-column (padrão mobile do CSS breakpoint 760px — o grid 3-col é desktop-only), raio 23dp.
+- Modais: **full-screen takeover** (o CSS mobile faz `.detail-dialog` 100vw×100dvh, raio 0) com animação `dialog-in` overshoot 400ms.
+- Branding: header "NOUS" + logo mark 3-barras skewed + "PERSONAL OS V. 1.0"; footer "Less noise. More you."
+
+## 5. Decisões de arquitetura (não desfazer sem consultar o usuário)
+
+1. **ViewModels hoisted no `Navigation.kt`** (Activity store) — estado de player/filtro/like sobrevive a trocas de aba, igual ao protótipo (que guarda tudo no componente App).
+2. **`NousGraph`** — grafo compartilhado de estado entre telas (connect count, liked, etc.).
+3. **Ticker do Spotify** em coroutine no `HubViewModel` (+1s tocando; fim de faixa → próxima ou loop com repeat).
+4. **Gestos** (`CardGestures.kt`): hold ≥650ms → customize mode; swipe horizontal >110dp (vertical <60dp) → hide via `repository.dismissCard`; reorder usa `repository.moveCard` (steps de 72dp) / `restoreCardOrder`.
+5. **Haptics**: `performHapticFeedback(CLOCK_TICK)` via `LocalNousHaptics`, SEMPRE gated pelo flow persistido `hapticsEnabled` (toggle em Settings).
+6. **Tasks chip "1/3"** — estado inicial real do protótipo é `[false,false,true]`; o "0/3" era paráfrase errada. Não "corrigir".
+7. **Micro-labels da capa do Spotify são estáticos** no protótipo (App.tsx linhas ~479-480) — não dinâmicos. Não "corrigir".
+8. **Adaptações telefone-vs-web deliberadas** (documentadas nos relatórios de fase): single-column cards, Microsoft mark escalado, visuais Canvas com as cores exatas do CSS, foto do modal Instagram abaixo da status bar.
+
+## 6. ⚠️ ARMADILHAS DO AMBIENTE (economizam horas — ler!)
+
+### Build/teste
+- **Toda classe de teste que constrói ViewModel com coroutine em loop (ex.: ticker do Spotify) DEVE cancelar `viewModelScope` antes de retornar** — senão `runTest` trava ~10 min por teste (scheduler Main compartilhado nunca fica idle).
+- **Timeout do Gradle no Windows deixa locks de arquivo** (`R.jar`, `output.bin`): mate os workers java antes de rodar de novo.
+- PowerShell 5.1 **mangla a exibição de UTF-8** — verifique conteúdo via `.Contains([char]0xNNNN)`, não confie no que vê no console; e nunca misture índice de char com índice de byte-array (shift multi-byte).
+
+### Emulador — NÃO TENTE
+- **O emulador NÃO BOOTA neste host**: Windows 11 (10.0.26300) + WHPX + GPU NVIDIA 8400GS — vCPUs nunca executam (4 tentativas: swiftshader ×2, gpu off→lavapipe, -no-accel/TCG; qemu inicializa, adb fica offline para sempre). System image android-36 google_apis x86_64 e AVDs (`nous_api36`, `medium_phone`) existem mas são inúteis aqui.
+- **Use device físico via adb.**
+
+### Device físico (Poco X8 Pro, `PZLNMRJNQSBER88T`, Android 16)
+- `adb install` falha 1x com `INSTALL_FAILED_USER_RESTRICTED` — ColorOS/Xiaomi exige confirmação NA TELA do celular; o usuário aceita e a 2ª tentativa funciona.
+- Launch: `adb shell am start -n com.nous.hub/.MainActivity`.
+
+### Mobile MCP (tools.mobile.*) na navegação automatizada
+- **Taps por coordenada na área da bottom nav são RECUSADOS** pelo device (gesture nav) — use sempre **refs de elemento**.
+- TextView folha interna (ex.: "JD") às vezes não aciona o botão — clique no **container View**.
+- `mobile_long_press` **NÃO dispara o hold detector do app** (injeta down/up sem eventos intermediários; `CardGestures` usa `awaitPointerEvent` loop). `adb shell input swipe x y x y 900` (distância 0) também não. **Workaround comprovado: swipe com distance pequeno (~100) partindo do card** — a pausa ≥650ms da injeção dispara o onHold.
+- Swipe para rolar sem entrar no customize: comece em **área fora dos cards** (x=20, borda).
+- `mobile_save_screenshot` com `saveTo` local + maxSize 1600 funciona perfeitamente.
+- Swipe com distance grande o suficiente para y negativo → erro "negative coordinates".
+
+## 7. Comandos de verificação
+
+```powershell
+cd "C:\Users\Felipe CPD\AndroidStudioProjects\NOUS"
+.\gradlew assembleDebug          # BUILD SUCCESSFUL esperado; APK ~31.9 MB em app\build\outputs\apk\debug\
+.\gradlew testDebugUnitTest      # 46/46 passando (baseline)
+.\gradlew lintDebug              # 0 erros (~26 warnings de versão/scaffold, pré-existentes)
+adb devices                      # checar device físico
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+## 8. Skills a carregar (por tipo de trabalho)
+
+| Tarefa | Skills |
+|---|---|
+| Qualquer trabalho Android | `android-cli`, `kotlin-patterns`, `kotlin-coroutines-flows` |
+| UI Compose / cards / modais | `jetpack-compose-performance` |
+| Testes | `kotlin-testing` (e respeitar a regra do viewModelScope — seção 6) |
+| Estrutura nova | `android-clean-architecture` (MVVM leve, módulo único), `edge-to-edge` |
+| Design UI novo (se o protótipo evoluir) | regra de fidelidade primeiro; `ui-ux-designer` só se houver DECISÃO de design nova |
+
+## 9. Histórico da entrega (para contexto, não para refazer)
+
+- **AND-001** (Fase 1): scaffold + design system + navegação — `@android-developer`, build + 10 testes.
+- **AND-002** (Fase 2): 4 telas completas (7 cards, filtros, pull-to-refresh, accent picker live) — build + 32 testes.
+- **AND-003** (Fase 3): 8 modais, toasts (copy verbatim), gestos reorder/hide, haptics — build + 46 testes.
+- **UAT**: instalação + navegação automatizada ao vivo no Poco X8 Pro; 23 screenshots em `screenshots\`; tudo verificado contra o protótipo; app deixado em estado limpo (layout original).
+
+## 10. Fora de escopo (não fazer sem pedido explícito)
+
+- Networking/backend real, Room, Firebase — dados são mock.
+- Light mode — não existe no protótipo.
+- Layout tablet/desktop — o port é mobile-first (padrão do próprio protótipo).
+- Publicação na Play Store, R8 release build, ícone/asset de launcher custom — não pedidos ainda.
+- Qualquer "melhoria" visual que diverja do `App.tsx`.
+
+## 11. Possíveis próximos passos (nenhum pedido ainda)
+
+- Ícone de launcher + splash + assinatura de release
+- Integrações reais (Google/Microsoft/Spotify APIs) — trocar `MockData`/repositórios
+- Modo claro, layout adaptativo (foldable/tablet), widget de tela inicial
+- Publicação na Play Store (skills GPC: gpc-setup, gpc-release-flow, gpc-preflight)

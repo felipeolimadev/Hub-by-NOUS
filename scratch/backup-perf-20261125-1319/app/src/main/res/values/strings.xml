@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">NOUS</string>
+
+    <!-- =====================================================================
+         Weather slice — card copy (docs/design/weather-slice-ui-spec.md rev 5 §5.1,
+         disclosure per docs/design/weather-place-label-rev5.md §5.3)
+         ===================================================================== -->
+    <string name="weather_eyebrow_default">YOUR WEATHER</string>
+    <string name="weather_eyebrow_area">YOUR AREA</string>
+    <!-- The provider's name is shown uppercased; when it cannot be spoken as an
+         all-caps run, TalkBack gets this sentence-case form instead. -->
+    <string name="weather_place_spoken_fallback">your area</string>
+    <string name="weather_invite_title">See your day at a glance.</string>
+    <!-- Must stay true of the implementation: TWO named recipients (Open-Meteo for
+         the forecast, BigDataCloud for the place name), coarse foreground location
+         only, BigDataCloud also sees the request IP and may reuse the pairings to
+         improve its own location data, and the label lives only in the weather cache
+         that is excluded from cloud backup. Nothing here may claim "only",
+         "anonymous" or a retention period. -->
+    <string name="weather_invite_rationale">Open-Meteo gets your location for the forecast. BigDataCloud gets your location and your IP, and may reuse both to improve its data.</string>
+    <!-- Pre-approved short form (§5.3): only if the summary above ellipsises at
+         320dp/fontScale 1.0. It keeps all four consent-critical facts; it does not
+         drop one to gain a line. Kept defined so a measured fit fix is copy-only. -->
+    <string name="weather_invite_rationale_short" tools:ignore="UnusedResources">Open-Meteo gets your location for the forecast. BigDataCloud gets it and your IP, and may reuse both to improve its data.</string>
+    <string name="weather_cta_enable">Use my location</string>
+    <string name="weather_cta_not_now">Not now</string>
+    <string name="weather_locating">Finding your sky…</string>
+    <string name="weather_loading">Reading the forecast…</string>
+    <string name="weather_updating">Updating…</string>
+    <string name="weather_stale_offline">Offline · %1$s</string>
+    <string name="weather_stale_age">Updated %1$s</string>
+    <string name="weather_cta_update">Update</string>
+    <string name="weather_cta_update_cd">Update forecast</string>
+    <string name="weather_denied_title">Location is off.</string>
+    <string name="weather_denied_body">Turn it on to see your weather on the hub.</string>
+    <string name="weather_cta_try_again">Try again</string>
+    <string name="weather_blocked_title">Location is blocked.</string>
+    <string name="weather_blocked_body">Android won\'t ask again. Allow location in Settings.</string>
+    <string name="weather_cta_open_settings">Open settings</string>
+    <string name="weather_error_network_title">Couldn\'t update just now.</string>
+    <string name="weather_error_network_body">Check your connection, then try again.</string>
+    <string name="weather_error_location_timeout_title">Couldn\'t find your area.</string>
+    <string name="weather_error_location_timeout_body">Location is on, but there\'s no fix yet. Try again in a moment.</string>
+    <string name="weather_error_fetch_timeout_title">The forecast is slow to answer.</string>
+    <string name="weather_error_fetch_timeout_body">Your connection works. Try again in a moment.</string>
+    <string name="weather_error_services_title">Location is turned off.</string>
+    <string name="weather_error_services_body">NOUS needs location services to show the forecast.</string>
+    <string name="weather_cta_open_location_settings">Open location settings</string>
+    <string name="weather_error_provider_title">The forecast isn\'t answering.</string>
+    <string name="weather_error_provider_body">This is usually temporary. Try again in a moment.</string>
+    <string name="weather_collapsed">Weather is off.</string>
+    <string name="weather_cta_turn_on">Turn on</string>
+    <string name="weather_air_good">Good air quality</string>
+    <string name="weather_air_fair">Fair air quality</string>
+    <string name="weather_air_moderate">Moderate air quality</string>
+    <string name="weather_air_poor">Poor air quality</string>
+    <string name="weather_air_very_poor">Very poor air quality</string>
+    <string name="weather_air_hazardous">Hazardous air quality</string>
+    <string name="weather_updated_just_now">Updated just now</string>
+    <string name="weather_relative_now">just now</string>
+    <string name="weather_relative_min">%1$d min ago</string>
+    <string name="weather_relative_hour">%1$d h ago</string>
+    <!-- %1$s is a pre-formatted "MMM d" date. -->
+    <string name="weather_relative_day">%1$s</string>
+    <string name="weather_high">H: %1$s°</string>
+    <string name="weather_low">L: %1$s°</string>
+    <string name="weather_dash">—</string>
+    <string name="weather_degree">°</string>
+    <string name="weather_state_loading">Loading</string>
+    <!-- §5.4.1: the merged data container carries the state, buttons never do. -->
+    <string name="weather_state_offline">Offline</string>
+    <string name="weather_state_outdated">Out of date</string>
+    <string name="weather_state_location_off">Location off</string>
+    <string name="weather_state_blocked">Location blocked</string>
+
+    <!-- WMO condition labels (§5.2). -->
+    <string name="weather_condition_clear">Clear</string>
+    <string name="weather_condition_mostly_sunny">Mostly sunny</string>
+    <string name="weather_condition_mostly_clear">Mostly clear</string>
+    <string name="weather_condition_partly_cloudy">Partly cloudy</string>
+    <string name="weather_condition_cloudy">Cloudy</string>
+    <string name="weather_condition_fog">Fog</string>
+    <string name="weather_condition_light_drizzle">Light drizzle</string>
+    <string name="weather_condition_drizzle">Drizzle</string>
+    <string name="weather_condition_heavy_drizzle">Heavy drizzle</string>
+    <string name="weather_condition_freezing_drizzle">Freezing drizzle</string>
+    <string name="weather_condition_light_rain">Light rain</string>
+    <string name="weather_condition_rain">Rain</string>
+    <string name="weather_condition_heavy_rain">Heavy rain</string>
+    <string name="weather_condition_freezing_rain">Freezing rain</string>
+    <string name="weather_condition_light_snow">Light snow</string>
+    <string name="weather_condition_snow">Snow</string>
+    <string name="weather_condition_heavy_snow">Heavy snow</string>
+    <string name="weather_condition_snow_grains">Snow grains</string>
+    <string name="weather_condition_light_showers">Light showers</string>
+    <string name="weather_condition_showers">Showers</string>
+    <string name="weather_condition_heavy_showers">Heavy showers</string>
+    <string name="weather_condition_snow_showers">Snow showers</string>
+    <string name="weather_condition_thunderstorm">Thunderstorm</string>
+    <string name="weather_condition_thunderstorm_hail">Thunderstorm with hail</string>
+    <string name="weather_condition_unknown">—</string>
+
+    <!-- Settings — "Your weather." card (§5.3) plus the §4.1 status/action rows. -->
+    <string name="settings_weather_title">Your weather.</string>
+    <string name="settings_weather_saved">Saved</string>
+    <string name="settings_weather_save_failed">Couldn\'t save. Try again.</string>
+    <string name="settings_units_title">Units</string>
+    <string name="settings_units_subtitle">Used everywhere in NOUS.</string>
+    <string name="settings_units_celsius">°C</string>
+    <string name="settings_units_fahrenheit">°F</string>
+    <string name="settings_units_celsius_cd">Celsius</string>
+    <string name="settings_units_fahrenheit_cd">Fahrenheit</string>
+    <string name="settings_autorefresh_title">When you open NOUS</string>
+    <string name="settings_autorefresh_subtitle">Refresh if it\'s older than 15 minutes.</string>
+    <!-- Row 4 — "What's shared and kept" (E-14). It answers "who receives my
+         location and what do they do with it?", which is a different question from
+         the persistence footnote below. Same disclosure strings as the card: one
+         copy, two surfaces, so they can never disagree. -->
+    <string name="settings_weather_disclosure_title">What\'s shared and kept</string>
+    <string name="settings_weather_disclosure_subtitle">Open-Meteo, BigDataCloud, and this phone.</string>
+    <!-- E-1 honesty gate (spec §4.5, persistence-and-data-contract.md §5).
+         Exactly ONE of these ships, chosen by FootnoteGate:
+         - `settings_footnote` claims general persistence and is only allowed
+           after P-1…P-7 pass the force-stop sweep on a device;
+         - `settings_footnote_pending` is the honest interim variant: it claims
+           only weather persistence and names no category as resetting, because
+           P-4…P-7 do persist (design owner's correction). Do not re-add a reset
+           list until a category actually fails the sweep.
+         P-8 was retired with the Instagram feature (spec rev 4, QA-37); it is not
+         part of this gate, and its removal is not a pass.
+         No device sweep has run, so the pending variant is the rendered one. -->
+    <string name="settings_footnote">Preferences are saved on this device. Other hub cards still show sample content.</string>
+    <string name="settings_footnote_pending">Weather settings are saved on this device. Other hub cards still show sample content.</string>
+    <string name="settings_about_subtitle">NOUS 1.0 · daily companion</string>
+
+    <string name="settings_weather_status_live">Live</string>
+    <string name="settings_weather_status_offline">Offline · %1$s</string>
+    <string name="settings_weather_status_updated">Updated %1$s</string>
+    <string name="settings_weather_status_updating">Updating…</string>
+    <string name="settings_weather_status_not_set_up">Not set up yet</string>
+    <string name="settings_weather_status_location_off">Location is off</string>
+    <string name="settings_weather_status_blocked">Location is blocked in Settings</string>
+    <string name="settings_weather_status_failed">Couldn\'t update</string>
+    <string name="settings_weather_status_location_failed">Couldn\'t find your area</string>
+    <string name="settings_weather_status_off">Weather is off</string>
+    <string name="weather_cta_settings">Settings</string>
+    <string name="weather_cta_retry">Retry</string>
+
+    <!-- TalkBack summaries (§5.4) — one merged node per state. The first argument is
+         the resolved place name in ORIGINAL case (never the uppercased display
+         string), or `weather_place_spoken_fallback` when there is none. -->
+    <string name="weather_unit_celsius_word">Celsius</string>
+    <string name="weather_unit_fahrenheit_word">Fahrenheit</string>
+    <string name="weather_talkback_fresh">Weather. %1$s. %2$s degrees %3$s. %4$s. High %5$s, low %6$s. %7$s.</string>
+    <string name="weather_talkback_stale_offline">Weather, out of date and offline. %1$s. %2$s degrees. %3$s. Offline, updated %4$s.</string>
+    <string name="weather_talkback_stale_age">Weather, out of date. %1$s. %2$s degrees. %3$s. Updated %4$s.</string>
+    <string name="weather_talkback_locating">Weather. Finding your location.</string>
+    <string name="weather_talkback_loading">Weather. Loading the forecast.</string>
+    <string name="weather_talkback_loading_cached">Weather. Updating. %1$s. %2$s degrees. %3$s.</string>
+    <string name="weather_talkback_not_requested">Weather. Not set up. %1$s</string>
+    <string name="weather_talkback_denied">Weather. Location is off.</string>
+    <string name="weather_talkback_blocked">Weather. Location is blocked. Allow it in Settings.</string>
+    <string name="weather_talkback_collapsed">Weather is off.</string>
+    <string name="weather_talkback_error">Weather. %1$s %2$s</string>
+
+    <!-- =====================================================================
+         Disclosure (rev 5 §5.3) — ELEVEN strings, one copy, two surfaces
+         (the `NotRequested` card and Settings → "Your weather." row 4).
+         Rules that are not negotiable:
+          - no string here is truncated, ellipsised, capped or moved behind a link;
+          - the summary keeps both services, the IP association and the vendor's
+            improvement use; the expand keeps the unpublished retention, the AU/US
+            storage and the local cache/purge;
+          - no "only", "anonymous", "never saved", "never stored", retention number.
+         ===================================================================== -->
+    <string name="weather_disclosure_open">Read the details</string>
+    <string name="weather_disclosure_close">Hide the details</string>
+    <string name="weather_disclosure_open_cd">Read how your location and IP are shared</string>
+    <string name="weather_disclosure_close_cd">Hide how your location and IP are shared</string>
+    <string name="weather_disclosure_expanded">Expanded</string>
+    <string name="weather_disclosure_collapsed">Collapsed</string>
+    <string name="weather_disclosure_forecast">Forecast: Open-Meteo gets your location.</string>
+    <string name="weather_disclosure_place">Place name: BigDataCloud gets the same location.</string>
+    <string name="weather_disclosure_ip">IP address: BigDataCloud also sees this phone\'s IP address and can link it to those coordinates. It may use the pairings to improve its own location data.</string>
+    <string name="weather_disclosure_retention">Retention: BigDataCloud does not publish how long it keeps them. Its data may be stored in Australia or the US.</string>
+    <string name="weather_disclosure_local">On this phone: the place name is saved in the weather cache, excluded from cloud backup, and deleted with the weather data.</string>
+
+    <!-- Local Chat runtime controls and measured generation information. -->
+    <string name="chat_inference_backend">Inference backend</string>
+    <string name="chat_backend_expand">Show backend options</string>
+    <string name="chat_backend_collapse">Hide backend options</string>
+    <string name="chat_backend_selected">Selected: %1$s</string>
+    <string name="chat_backend_cpu">CPU</string>
+    <string name="chat_backend_gpu">GPU</string>
+    <string name="chat_backend_npu">NPU</string>
+    <string name="chat_backend_unavailable">Unavailable</string>
+    <string name="chat_backend_effective">Effective backend: %1$s</string>
+    <string name="chat_backend_requested">Requested backend: %1$s</string>
+    <string name="chat_generation_info">Generation info</string>
+    <string name="chat_generation_info_expand">Show generation information</string>
+    <string name="chat_generation_info_collapse">Hide generation information</string>
+    <string name="chat_panel_expanded">Expanded</string>
+    <string name="chat_panel_collapsed">Collapsed</string>
+    <string name="chat_generation_phase">Phase: %1$s</string>
+    <string name="chat_generation_model">Model: %1$s</string>
+    <string name="chat_generation_no_stats">Stats appear here after a response completes.</string>
+    <string name="chat_generation_tokens">Prompt tokens: %1$s · generated tokens: %2$s</string>
+    <string name="chat_generation_timings">TTFT %1$s · prefill %2$s · decode %3$s · total %4$s</string>
+    <string name="chat_generation_rate">%1$s tokens/s</string>
+    <string name="chat_generation_stop">Stop reason: %1$s</string>
+    <string name="chat_generation_runtime">Threads %1$s · precision %2$s</string>
+    <string name="chat_generation_gpu_activity">GPU activity observed · latest operation %1$s ms</string>
+    <string name="chat_generation_gpu_activity_only">GPU activity observed</string>
+    <string name="chat_benchmark_start">Compare CPU · GPU · NPU</string>
+    <string name="chat_benchmark_cancel">Cancel benchmark</string>
+    <string name="chat_benchmark_results">Benchmark results</string>
+    <string name="chat_benchmark_running">Benchmarking %1$s…</string>
+    <string name="chat_benchmark_completed">Completed</string>
+    <string name="chat_benchmark_cancelled">Cancelled</string>
+    <string name="chat_benchmark_failed">Failed</string>
+    <string name="chat_benchmark_unavailable">Unavailable · %1$s</string>
+    <string name="chat_backend_empty">Backend availability will appear when the model is ready.</string>
+    <string name="chat_generation_phase_ready">Ready</string>
+    <string name="chat_generation_phase_starting">Starting</string>
+    <string name="chat_generation_phase_streaming">Streaming</string>
+    <string name="chat_generation_phase_complete">Complete</string>
+    <string name="chat_generation_phase_cancelled">Cancelled</string>
+    <string name="chat_generation_phase_failed">Failed</string>
+    <string name="chat_generation_unverified">Runtime did not report an effective backend.</string>
+    <string name="chat_generation_value_unavailable">Unavailable</string>
+    <string name="chat_benchmark_busy">The local model is busy. Try again when it is ready.</string>
+    <string name="chat_benchmark_synthetic_note">Uses a fixed synthetic prompt. Output is not added to this conversation.</string>
+    <string name="chat_benchmark_generated_tokens">%1$d generated tokens</string>
+    <string name="chat_benchmark_rate_only">%1$s tokens/s</string>
+    <string name="chat_benchmark_total_only">%1$s total</string>
+    <string name="chat_benchmark_actual_backend">Actual backend: %1$s</string>
+    <string name="chat_benchmark_requested_backend">Requested: %1$s</string>
+    <string name="chat_benchmark_effective_unreported">The runtime did not report the effective backend.</string>
+    <string name="chat_benchmark_gpu_unverified">GPU execution was not verified; no per-operation GPU timer was reported.</string>
+    <string name="chat_benchmark_waiting">Waiting</string>
+    <string name="chat_benchmark_no_stats">The runtime did not report benchmark measurements.</string>
+</resources>

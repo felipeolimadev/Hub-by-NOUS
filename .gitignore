@@ -1,0 +1,44 @@
+# Android / Gradle build output
+*.iml
+.gradle/
+.kotlin/
+**/build/
+/captures
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# IDE
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Model weights (1.3 GB, LFM Open License; staged locally, never committed)
+/modelpack/src/main/assets/model/
+
+# Packaged artifacts
+*.apk
+*.aab
+*.apks
+*.so
+!app/src/main/cpp/**
+
+# Agent scratch: keep textual evidence, drop images
+scratch/**/*.png
+scratch/**/*.jpg
+scratch/qa3/
+scratch/uat-wx001/
+screenshots/
+
+# Temporary working directories
+tmp_*/
+
+# Tuning-cache binaries: SHA-256 is recorded in the perf report
+scratch/**/*.bin

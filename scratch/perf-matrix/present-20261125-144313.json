@@ -1,0 +1,804 @@
+{
+  "schema": "nous-mnn-perf-matrix-v1",
+  "condition": "cache-present",
+  "declaredCacheCondition": "present",
+  "cacheConditionVerifiedAtStart": true,
+  "cacheCreatedDuringRun": false,
+  "repeats": 1,
+  "backends": [
+    "gpu"
+  ],
+  "maxNewTokens": 64,
+  "maxAllTokens": 4096,
+  "promptShapes": [
+    {
+      "id": "short_30t",
+      "chars": 154
+    },
+    {
+      "id": "medium_300t",
+      "chars": 1772
+    },
+    {
+      "id": "long_2500t",
+      "chars": 13080
+    },
+    {
+      "id": "calib_mail32_exact",
+      "chars": 8593
+    }
+  ],
+  "device": {
+    "manufacturer": "Xiaomi",
+    "model": "2511FPC34G",
+    "device": "klee",
+    "sdkInt": 36,
+    "release": "16"
+  },
+  "runWallMs": 266065,
+  "engineLoads": [
+    {
+      "backend": "gpu",
+      "repeat": 0,
+      "loadWallMs": 3135
+    }
+  ],
+  "coldDefinition": "first use of that (backend,size) shape in this process",
+  "orderPattern": "repetition-major; inside a repetition each shape runs forward then reverse (ABBA), backend order reverses on odd repetitions",
+  "profileCollected": true,
+  "profileTimingSemantics": "host dispatch wall time, not GPU kernel time",
+  "latencyValidity": "INVALID_MNN_GPU_TIME_PROFILE_RUNTIME",
+  "battery": {
+    "startC": 34.9,
+    "endC": 35.3,
+    "deltaC": 0.3999999999999986,
+    "startLimitC": 38,
+    "deltaLimitC": 4,
+    "discardRecommended": false,
+    "reasons": [],
+    "excludedFromAggregates": true
+  },
+  "predictions": {
+    "source": "scratch\/backend-attribution\/run1.json + run2.json (warm-up OFF build)",
+    "warmUp": "disabled",
+    "calibrationShape": "calib_mail32_exact",
+    "cachePresent": "gpu\/calib_mail32_exact cold prefill close to the warm value (~19 s) if the tuning cache is the cause",
+    "cacheAbsent": "gpu\/calib_mail32_exact cold prefill ~41-45 s (no tuning cache to reuse)"
+  },
+  "reproduction": {
+    "available": true,
+    "referenceSource": "run1.json\/run2.json, warm-up OFF",
+    "observed": [
+      {
+        "backend": "gpu",
+        "size": "calib_mail32_exact",
+        "coldMs": 38720,
+        "coldRange": "41000..45000",
+        "coldWithinBounds": false,
+        "warmMs": 37597,
+        "warmRange": "18000..20000",
+        "warmWithinBounds": false
+      },
+      {
+        "backend": "gpu",
+        "size": "short_30t",
+        "coldMs": 1962,
+        "coldRange": "1300..1700",
+        "coldWithinBounds": false,
+        "warmMs": 1329,
+        "warmRange": "280..360",
+        "warmWithinBounds": false
+      }
+    ],
+    "withinBounds": false,
+    "misses": [
+      "GPU\/calib_mail32_exact cold 38720ms outside 41000..45000",
+      "GPU\/calib_mail32_exact warm 37597ms outside 18000..20000",
+      "GPU\/short_30t cold 1962ms outside 1300..1700",
+      "GPU\/short_30t warm 1329ms outside 280..360"
+    ],
+    "summary": "GPU\/calib_mail32_exact cold 38720ms outside 41000..45000; GPU\/calib_mail32_exact warm 37597ms outside 18000..20000; GPU\/short_30t cold 1962ms outside 1300..1700; GPU\/short_30t warm 1329ms outside 280..360"
+  },
+  "cacheAtStart": [
+    {
+      "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+      "exists": true,
+      "sizeBytes": 1067096,
+      "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+      "lastModified": 1795623048840
+    }
+  ],
+  "cacheAtEnd": [
+    {
+      "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+      "exists": true,
+      "sizeBytes": 1067096,
+      "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+      "lastModified": 1795623048840
+    }
+  ],
+  "samples": [
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 0,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 154,
+      "promptTokens": 54,
+      "generatedTokens": 64,
+      "prefillMs": 1962,
+      "decodeMs": 5902,
+      "ttftMs": null,
+      "tokensPerSecond": 10.843781768891901,
+      "totalMs": 7924,
+      "harnessWallMs": 7977,
+      "outputChars": 253,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 34.9,
+      "batteryAfterC": 34.9,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 1,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 1772,
+      "promptTokens": 356,
+      "generatedTokens": 64,
+      "prefillMs": 9185,
+      "decodeMs": 6176,
+      "ttftMs": null,
+      "tokensPerSecond": 10.362694300518134,
+      "totalMs": 15419,
+      "harnessWallMs": 15425,
+      "outputChars": 321,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 34.9,
+      "batteryAfterC": 34.9,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 2,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 13080,
+      "promptTokens": 2512,
+      "generatedTokens": 64,
+      "prefillMs": 57412,
+      "decodeMs": 6658,
+      "ttftMs": null,
+      "tokensPerSecond": 9.612496245118654,
+      "totalMs": 64312,
+      "harnessWallMs": 64339,
+      "outputChars": 286,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 34.9,
+      "batteryAfterC": 34.9,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "cold",
+      "repeat": 0,
+      "order": 3,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 8593,
+      "promptTokens": 1674,
+      "generatedTokens": 64,
+      "prefillMs": 38720,
+      "decodeMs": 6443,
+      "ttftMs": null,
+      "tokensPerSecond": 9.933260903305914,
+      "totalMs": 45339,
+      "harnessWallMs": 45351,
+      "outputChars": 291,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 34.9,
+      "batteryAfterC": 34.9,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 4,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 8593,
+      "promptTokens": 1674,
+      "generatedTokens": 64,
+      "prefillMs": 37597,
+      "decodeMs": 6528,
+      "ttftMs": null,
+      "tokensPerSecond": 9.803921568627452,
+      "totalMs": 44172,
+      "harnessWallMs": 44180,
+      "outputChars": 311,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 34.9,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 5,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 13080,
+      "promptTokens": 2512,
+      "generatedTokens": 64,
+      "prefillMs": 56642,
+      "decodeMs": 6713,
+      "ttftMs": null,
+      "tokensPerSecond": 9.53374050350067,
+      "totalMs": 63431,
+      "harnessWallMs": 63455,
+      "outputChars": 263,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 6,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 1772,
+      "promptTokens": 356,
+      "generatedTokens": 64,
+      "prefillMs": 9021,
+      "decodeMs": 6471,
+      "ttftMs": null,
+      "tokensPerSecond": 9.890279709473033,
+      "totalMs": 15597,
+      "harnessWallMs": 15608,
+      "outputChars": 304,
+      "stopReason": "token limit",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    },
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "warm",
+      "repeat": 0,
+      "order": 7,
+      "engineModelId": "darkmaniac7\/LFM3-1.7B-MNN",
+      "promptChars": 154,
+      "promptTokens": 54,
+      "generatedTokens": 51,
+      "prefillMs": 1329,
+      "decodeMs": 4976,
+      "ttftMs": null,
+      "tokensPerSecond": 10.2491961414791,
+      "totalMs": 6352,
+      "harnessWallMs": 6359,
+      "outputChars": 197,
+      "stopReason": "model stop token",
+      "requestedBackend": "GPU",
+      "observedBackend": "GPU",
+      "profileEntryCount": 18,
+      "profileFallbackEntries": 0,
+      "profileActualBackends": [
+        3
+      ],
+      "gpuKernelTimerActive": true,
+      "batteryBeforeC": 35.3,
+      "batteryAfterC": 35.3,
+      "roundDiscarded": false,
+      "cacheBefore": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ],
+      "cacheAfter": [
+        {
+          "path": "local-inference\/lfm3-1.7b-precision-normal-v1-gpu\/mnn_cachefile.bin",
+          "exists": true,
+          "sizeBytes": 1067096,
+          "sha256": "59519ca94f95673709cb5ca285005465768178ba576feee05c5536b839043b81",
+          "lastModified": 1795623048840
+        }
+      ]
+    }
+  ],
+  "aggregates": [
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 1962,
+        "min": 1962,
+        "max": 1962
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 5902,
+        "min": 5902,
+        "max": 5902
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 10.843781768891901,
+        "min": 10.843781768891901,
+        "max": 10.843781768891901
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 7977,
+        "min": 7977,
+        "max": 7977
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "short_30t",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 1329,
+        "min": 1329,
+        "max": 1329
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 4976,
+        "min": 4976,
+        "max": 4976
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 10.2491961414791,
+        "min": 10.2491961414791,
+        "max": 10.2491961414791
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 6359,
+        "min": 6359,
+        "max": 6359
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 9185,
+        "min": 9185,
+        "max": 9185
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6176,
+        "min": 6176,
+        "max": 6176
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 10.362694300518134,
+        "min": 10.362694300518134,
+        "max": 10.362694300518134
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 15425,
+        "min": 15425,
+        "max": 15425
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "medium_300t",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 9021,
+        "min": 9021,
+        "max": 9021
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6471,
+        "min": 6471,
+        "max": 6471
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.890279709473033,
+        "min": 9.890279709473033,
+        "max": 9.890279709473033
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 15608,
+        "min": 15608,
+        "max": 15608
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 57412,
+        "min": 57412,
+        "max": 57412
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6658,
+        "min": 6658,
+        "max": 6658
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.612496245118654,
+        "min": 9.612496245118654,
+        "max": 9.612496245118654
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 64339,
+        "min": 64339,
+        "max": 64339
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "long_2500t",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 56642,
+        "min": 56642,
+        "max": 56642
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6713,
+        "min": 6713,
+        "max": 6713
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.53374050350067,
+        "min": 9.53374050350067,
+        "max": 9.53374050350067
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 63455,
+        "min": 63455,
+        "max": 63455
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "cold",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 38720,
+        "min": 38720,
+        "max": 38720
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6443,
+        "min": 6443,
+        "max": 6443
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.933260903305914,
+        "min": 9.933260903305914,
+        "max": 9.933260903305914
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 45351,
+        "min": 45351,
+        "max": 45351
+      }
+    },
+    {
+      "backend": "gpu",
+      "size": "calib_mail32_exact",
+      "mode": "warm",
+      "samples": 1,
+      "samplesExcludedDiscardedRound": 0,
+      "prefillMs": {
+        "n": 1,
+        "median": 37597,
+        "min": 37597,
+        "max": 37597
+      },
+      "decodeMs": {
+        "n": 1,
+        "median": 6528,
+        "min": 6528,
+        "max": 6528
+      },
+      "ttftMs": {
+        "n": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "tokensPerSecond": {
+        "n": 1,
+        "median": 9.803921568627452,
+        "min": 9.803921568627452,
+        "max": 9.803921568627452
+      },
+      "harnessWallMs": {
+        "n": 1,
+        "median": 44180,
+        "min": 44180,
+        "max": 44180
+      }
+    }
+  ]
+}

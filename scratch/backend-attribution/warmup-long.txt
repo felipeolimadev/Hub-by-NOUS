@@ -1,0 +1,2 @@
+--------- beginning of main
+11-25 12:24:03.411 I/MNN_WARMUP(29018): backend=gpu promptChars=8858 elapsedMs=80248 outcome=ok

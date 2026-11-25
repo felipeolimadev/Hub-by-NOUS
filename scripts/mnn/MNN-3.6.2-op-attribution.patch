@@ -1,0 +1,152 @@
+diff --git a/source/core/NousOpProfile.hpp b/source/core/NousOpProfile.hpp
+new file mode 100644
+index 0000000..63c5b56
+--- /dev/null
++++ b/source/core/NousOpProfile.hpp
+@@ -0,0 +1,15 @@
++#ifndef MNN_NousOpProfile_hpp
++#define MNN_NousOpProfile_hpp
++
++#include <string>
++#include <MNN/MNNDefine.h>
++
++namespace MNN {
++// Opt-in diagnostic aggregation. Dispatch durations are host-side wall time,
++// not accelerator kernel time. The profile stores operator metadata only.
++MNN_PUBLIC void nousOpProfileStart(int selectedBackend, int backupBackend);
++MNN_PUBLIC void nousOpProfileSetPhase(const char* phase);
++MNN_PUBLIC std::string nousOpProfileStopAndTakeJson();
++}
++
++#endif
+diff --git a/source/core/Pipeline.cpp b/source/core/Pipeline.cpp
+index 08633a0..cbb98a5 100644
+--- a/source/core/Pipeline.cpp
++++ b/source/core/Pipeline.cpp
+@@ -7,7 +7,15 @@
+ //
+ 
+ #include <string.h>
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <map>
++#include <mutex>
++#include <sstream>
++#include <tuple>
+ #include "core/Pipeline.hpp"
++#include "core/NousOpProfile.hpp"
+ #include "core/Backend.hpp"
+ #include "core/Macro.h"
+ #include "core/TensorUtils.hpp"
+@@ -21,6 +29,80 @@
+ //#define MNN_OP_SEPERATE
+ //#define MNN_PIPELINE_DEBUG
+ namespace MNN {
++namespace {
++struct NousOpAggregate {
++    uint64_t count = 0;
++    uint64_t dispatchNs = 0;
++    uint64_t minNs = UINT64_MAX;
++    uint64_t maxNs = 0;
++};
++using NousOpKey = std::tuple<std::string, std::string, int, int, int, bool, bool>;
++std::atomic<bool> gNousOpProfileEnabled{false};
++std::mutex gNousOpProfileMutex;
++std::map<NousOpKey, NousOpAggregate> gNousOpAggregates;
++std::string gNousOpProfilePhase = "prefill";
++int gNousOpSelectedBackend = 0;
++int gNousOpBackupBackend = 0;
++
++void recordNousCommand(const Command& cmd, int selected, int backup,
++                       std::chrono::steady_clock::time_point started) {
++    if (!gNousOpProfileEnabled.load(std::memory_order_relaxed) || !cmd.execution || !cmd.execution->backend()) return;
++    const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::steady_clock::now() - started).count();
++    const auto actual = static_cast<int>(cmd.execution->backend()->type());
++    const auto opType = cmd.op == nullptr ? std::string("unknown") : std::string(EnumNameOpType(cmd.op->type()));
++    const bool fallback = actual == backup && actual != selected;
++    const bool copy = cmd.op != nullptr && cmd.op->type() == OpType_Copy;
++    std::lock_guard<std::mutex> lock(gNousOpProfileMutex);
++    const NousOpKey key{gNousOpProfilePhase, opType, actual, selected, backup, fallback, copy};
++    auto& item = gNousOpAggregates[key];
++    const auto ns = static_cast<uint64_t>(elapsed < 0 ? 0 : elapsed);
++    ++item.count;
++    item.dispatchNs += ns;
++    item.minNs = std::min(item.minNs, ns);
++    item.maxNs = std::max(item.maxNs, ns);
++}
++} // namespace
++
++void nousOpProfileStart(int selectedBackend, int backupBackend) {
++    std::lock_guard<std::mutex> lock(gNousOpProfileMutex);
++    gNousOpAggregates.clear();
++    gNousOpSelectedBackend = selectedBackend;
++    gNousOpBackupBackend = backupBackend;
++    gNousOpProfilePhase = "prefill";
++    gNousOpProfileEnabled.store(true, std::memory_order_release);
++}
++
++void nousOpProfileSetPhase(const char* phase) {
++    if (phase == nullptr) return;
++    std::lock_guard<std::mutex> lock(gNousOpProfileMutex);
++    gNousOpProfilePhase = phase;
++}
++
++std::string nousOpProfileStopAndTakeJson() {
++    gNousOpProfileEnabled.store(false, std::memory_order_release);
++    std::lock_guard<std::mutex> lock(gNousOpProfileMutex);
++    std::ostringstream out;
++    out << "{\"schema\":1,\"timing_semantics\":\"host_dispatch_ns_not_kernel_time\",\"requested_backend\":"
++        << gNousOpSelectedBackend << ",\"backup_backend\":" << gNousOpBackupBackend << ",\"entries\":[";
++    bool first = true;
++    for (const auto& entry : gNousOpAggregates) {
++        if (!first) out << ',';
++        first = false;
++        const auto& key = entry.first;
++        const auto& value = entry.second;
++        out << "{\"phase\":\"" << std::get<0>(key) << "\",\"op_type\":\"" << std::get<1>(key)
++            << "\",\"actual_backend\":" << std::get<2>(key) << ",\"selected_backend\":" << std::get<3>(key)
++            << ",\"backup_backend\":" << std::get<4>(key) << ",\"fallback\":" << (std::get<5>(key) ? "true" : "false")
++            << ",\"copy\":" << (std::get<6>(key) ? "true" : "false") << ",\"count\":" << value.count
++            << ",\"dispatch_ns_total\":" << value.dispatchNs << ",\"dispatch_ns_min\":" << value.minNs
++            << ",\"dispatch_ns_max\":" << value.maxNs << '}';
++    }
++    out << "]}";
++    gNousOpAggregates.clear();
++    return out.str();
++}
++
+ static std::set<OpType> _getQuantPropagateOp(Runtime::CompilerType type) {
+     std::set<OpType> propagateOpTypes = { OpType_Raster, OpType_ReLU, OpType_ReLU6, OpType_Pooling,
+                                           OpType_Interp, OpType_CropAndResize, OpType_ROIPooling};
+@@ -1205,7 +1287,9 @@ ErrorCode Pipeline::execute() {
+                 MNN_PRINT("Group: %d, %s - %d, type=%s, inputs: %s, devices: %s - %s\n", cmd.group, info.op->name()->c_str(), cmdIndex, EnumNameOpType(cmd.op->type()), groupOfInput.c_str(), deviceOfInput.c_str(), deviceOfOutput.c_str());
+             }
+ #endif
++            const auto profileStarted = std::chrono::steady_clock::now();
+             auto code = cmd.execution->onExecute(cmd.workInputs, cmd.workOutputs);
++            recordNousCommand(cmd, static_cast<int>(mBackend->type()), static_cast<int>(mBackupBackend->type()), profileStarted);
+             if (NO_ERROR != code) {
+                 _exitExecute();
+                 return code;
+@@ -1252,7 +1336,9 @@ ErrorCode Pipeline::executeCallBack(const TensorCallBackWithInfo& before, const
+             auto cmdP = buffer.command[cmdIndex];
+             auto& cmd = *cmdP;
+             if (nullptr == cmd.info.get()) {
++                const auto profileStarted = std::chrono::steady_clock::now();
+                 auto code = cmd.execution->onExecute(cmd.workInputs, cmd.workOutputs);
++                recordNousCommand(cmd, static_cast<int>(mBackend->type()), static_cast<int>(mBackupBackend->type()), profileStarted);
+                 if (NO_ERROR != code) {
+                     _exitExecute();
+                     return code;
+@@ -1261,7 +1347,9 @@ ErrorCode Pipeline::executeCallBack(const TensorCallBackWithInfo& before, const
+             }
+             auto run = before(cmd.workInputs, cmd.info.get());
+             if (run) {
++                const auto profileStarted = std::chrono::steady_clock::now();
+                 auto code = cmd.execution->onExecute(cmd.workInputs, cmd.workOutputs);
++                recordNousCommand(cmd, static_cast<int>(mBackend->type()), static_cast<int>(mBackupBackend->type()), profileStarted);
+                 if (NO_ERROR != code) {
+                     _exitExecute();
+                     return code;

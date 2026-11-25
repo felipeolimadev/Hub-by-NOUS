@@ -1,0 +1,138 @@
+{
+  "latitude": 48.8566,
+  "lookupSource": "coordinates",
+  "longitude": 2.3522,
+  "localityLanguageRequested": "en",
+  "continent": "Europe",
+  "continentCode": "EU",
+  "countryName": "France",
+  "countryCode": "FR",
+  "principalSubdivision": "Ile-de-France",
+  "principalSubdivisionCode": "FR-IDF",
+  "city": "Paris",
+  "locality": "Saint-Merri",
+  "postcode": "75004",
+  "plusCode": "8FW4V942+JV",
+  "localityInfo": {
+    "administrative": [
+      {
+        "name": "France",
+        "description": "country with territory in Europe and several overseas regions and territories",
+        "isoName": "France",
+        "order": 3,
+        "adminLevel": 2,
+        "isoCode": "FR",
+        "wikidataId": "Q142",
+        "geonameId": 3017382
+      },
+      {
+        "name": "metropolitan France",
+        "description": "part of France located in Europe",
+        "order": 6,
+        "adminLevel": 3,
+        "wikidataId": "Q212429"
+      },
+      {
+        "name": "Ile-de-France",
+        "description": "administrative region of France",
+        "isoName": "Ile-de-France",
+        "order": 7,
+        "adminLevel": 4,
+        "isoCode": "FR-IDF",
+        "wikidataId": "Q13917",
+        "geonameId": 3012874
+      },
+      {
+        "name": "Paris",
+        "description": "capital city of France",
+        "order": 11,
+        "adminLevel": 6,
+        "wikidataId": "Q90",
+        "geonameId": 2988507
+      },
+      {
+        "name": "Paris",
+        "description": "capital city of France",
+        "isoName": "Paris",
+        "order": 12,
+        "adminLevel": 6,
+        "isoCode": "FR-75C",
+        "wikidataId": "Q90",
+        "geonameId": 2968815
+      },
+      {
+        "name": "arrondissement of Paris",
+        "description": "arrondissement of France in the Île-de-France region",
+        "order": 13,
+        "adminLevel": 7,
+        "wikidataId": "Q2863958"
+      },
+      {
+        "name": "Paris 04",
+        "description": "one of the 20 administrative districts of Paris, France",
+        "order": 15,
+        "adminLevel": 9,
+        "wikidataId": "Q230127",
+        "geonameId": 6618610
+      },
+      {
+        "name": "Saint-Merri",
+        "description": "administrative quarter in Paris, France",
+        "order": 16,
+        "adminLevel": 10,
+        "wikidataId": "Q3413122",
+        "geonameId": 2978048
+      }
+    ],
+    "informative": [
+      {
+        "name": "Europe",
+        "description": "terrestrial continent located in north-western Eurasia",
+        "isoName": "Europe",
+        "order": 1,
+        "isoCode": "EU",
+        "wikidataId": "Q46",
+        "geonameId": 6255148
+      },
+      {
+        "name": "North European Plain",
+        "description": "geomorphological region in Europe",
+        "order": 2,
+        "wikidataId": "Q560549"
+      },
+      {
+        "name": "Europe/Paris",
+        "description": "time zone",
+        "order": 4
+      },
+      {
+        "name": "France EU",
+        "description": "statistical",
+        "order": 5
+      },
+      {
+        "name": "Grand Paris",
+        "description": "an administrative structure for cooperation covering the City of Paris and its nearest surrounding suburbs.",
+        "order": 8,
+        "wikidataId": "Q16665915"
+      },
+      {
+        "name": "Seine",
+        "description": "former French department (1790–1968)",
+        "order": 9,
+        "wikidataId": "Q1142326"
+      },
+      {
+        "name": "Paris Academy",
+        "description": "organization over the schools and universities of Paris, France",
+        "order": 10,
+        "wikidataId": "Q2822323"
+      },
+      {
+        "name": "75004",
+        "description": "postal code",
+        "order": 14
+      }
+    ]
+  }
+}

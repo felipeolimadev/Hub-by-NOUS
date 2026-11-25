@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      NOUS is dark-only. The Compose theme (NousTheme) owns all colors at
+      runtime; this platform theme just guarantees a dark window before the
+      first frame (and dark system bar icons via enableEdgeToEdge in
+      MainActivity, which flips them to light automatically).
+    -->
+    <style name="Theme.NOUS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0c0e12</item>
+        <item name="android:statusBarColor">#0c0e12</item>
+        <item name="android:navigationBarColor">#0c0e12</item>
+    </style>
+</resources>

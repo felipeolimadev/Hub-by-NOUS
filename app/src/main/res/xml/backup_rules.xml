@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup rules for API ≤ 30 (the equivalent file for API 31+ is
+  res/xml/data_extraction_rules.xml; both are wired in AndroidManifest.xml).
+
+  `nous_weather_cache.xml` holds the last weather snapshot. It describes the
+  weather at the user's area, so it is location-derived and must never be copied
+  to a cloud account or carried to another device. It is excluded here, and the
+  snapshot is the only NOUS file with a location-derived field (the sanitised
+  `placeLabel`; the app discloses that it lives in this cache, is excluded from
+  cloud backup, and is deleted with the weather data).
+
+  `nous_settings.xml` (preferences: accent, haptics, layout, tasks, weather
+  unit/auto-refresh/dismissal — P-1…P-7 — plus the two Instagram flags whose
+  removal is a later cycle) is intentionally NOT excluded: users expect their
+  preferences on a new phone, and the UI says so.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="nous_weather_cache.xml" />
+</full-backup-content>
