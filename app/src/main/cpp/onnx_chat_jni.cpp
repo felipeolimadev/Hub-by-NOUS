@@ -368,7 +368,9 @@ void probeSessionEpInputs(OnnxHandle* handle) {
         return;
     }
     size_t input_count = 0;
-    if (handle->api->SessionGetInputCount(handle->session, &input_count) != nullptr) {
+    OrtStatus* count_status = handle->api->SessionGetInputCount(handle->session, &input_count);
+    if (count_status != nullptr) {
+        handle->api->ReleaseStatus(count_status);
         return;
     }
     if (input_count == 0) {

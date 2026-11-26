@@ -73,7 +73,7 @@ class OnnxChatEngine(
     }
 
     if (loadFailure != null) {
-      _readiness.value = ModelReadiness.Unavailable("ONNX Runtime native libraries are not packaged: $loadFailure")
+      _readiness.value = ModelReadiness.Unavailable("ONNX Runtime native libraries could not be loaded: $loadFailure")
       return@withLock
     }
 
