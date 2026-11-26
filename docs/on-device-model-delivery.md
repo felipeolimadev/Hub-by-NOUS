@@ -58,8 +58,9 @@ installations stay listed and selectable.
   The pinned LFM3 repository is **Compatible**; other MNN families are
   **Requires validation** (files are downloadable, but no chat-template adapter is proven).
 - ONNX: one declared quantization variant is downloaded (`q4f32` preferred, then `q4/q8/int4/int8`),
-  never every variant. The compatibility label is always **Requires validation**, with the
-  explanation that ONNX Runtime and the NeuroPilot provider are **not packaged** in this build.
+  never every variant. The compatibility label is always **Requires validation**: ONNX Runtime and
+  the NeuroPilot plugin EP are packaged, but a session and an attached EP device are only proven
+  for the graph/device at runtime, and token generation is not implemented yet.
 - GGUF and LiteRT repositories are never labelled loadable by either engine.
 
 ## Download correctness
@@ -83,12 +84,28 @@ the worker is rescheduled. A foreground-service upgrade is not part of this buil
 
 ## Runtime reality
 
-- **MNN** is the only engine with a packaged runtime in this build. CPU always works; OpenCL is
-  selectable only when the runtime was built with it (`MNN_OPENCL_PACKAGED`). NPU is reported
-  unavailable.
-- **ONNX Runtime / NeuroPilot** native libraries are not packaged. ONNX files can be downloaded,
-  verified, installed, selected and removed, but `prepare()` reports that execution is
-  unavailable. This is not a compatibility claim and there is no silent fallback to MNN.
+- **MNN** runtime packaging is unchanged: `nous_mnn` is built from a pinned MNN checkout when
+  `-PmnnSourceRoot`/`MNN_SOURCE_ROOT` is provided. CPU always works; OpenCL is selectable only
+  when the runtime was built with it (`MNN_OPENCL_PACKAGED`). NPU is reported unavailable.
+- **ONNX Runtime + MediaTek NeuroPilot plugin EP are packaged** on `arm64-v8a`:
+  - `lib/arm64-v8a/libonnxruntime.so` comes from `com.microsoft.onnxruntime:onnxruntime-android`
+    (pinned to **1.26.0**, the ORT version the EP prebuilt targets);
+  - `lib/arm64-v8a/libonnxruntime_providers_neuropilot.so` and
+    `lib/arm64-v8a/libneuron_op_capability.so` come from the official
+    `onnxruntime-ep-neuropilot v0.3.1` `android-arm64-v8a` release tarball (see
+    `app/src/main/cpp/third_party/neuropilot-ep/NOTICE`);
+  - `libonnxruntime.so` is **not** linked at build time: `app/src/main/cpp/onnx_chat_jni.cpp`
+    `dlopen`s it and resolves `OrtGetApiBase`. The plugin EP is registered with
+    `RegisterExecutionProviderLibrary`, its devices are enumerated with `GetEpDevices`, and only
+    then is an `OrtSession` created with `SessionOptionsAppendExecutionProvider_V2`.
+  - `nativeDiagnostics` returns the evidence (`providerLoaded`, `envCreated`, `epDeviceCount`,
+    `epDeviceNames`, `sessionCreated`, `providerNames`, `epAppended`, `lastError`) and Model Hub
+    shows it. NPU execution is never claimed from provider packaging alone, and no CPU session is
+    substituted when the EP reports no device — the load fails with the exact `OrtStatus` message.
+- **Token generation over the ONNX graph is not implemented** in this milestone. `nativeGenerate`
+  returns code `5` with "ONNX token generation not implemented in this milestone (runtime loaded,
+  generation pending)". Chat surfaces that verbatim; no tokens are fabricated. ONNX files can still
+  be downloaded, verified, installed, selected and removed. There is no silent fallback to MNN.
 - Chat, Gmail summaries and isolated generation all use the selected installed model through
   `LocalInferenceRepository`. With no selection (or an unavailable model), they return an explicit
   error instead of guessing.

@@ -1,11 +1,26 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(nous_mnn LANGUAGES CXX)
+project(nous_native LANGUAGES CXX)
 
-if(NOT DEFINED MNN_SOURCE_ROOT OR MNN_SOURCE_ROOT STREQUAL "")
-  message(FATAL_ERROR "Set MNN_SOURCE_ROOT to the pinned Alibaba/MNN 3.6.2 checkout.")
-endif()
-if(NOT DEFINED MNN_INSTALL_ROOT OR MNN_INSTALL_ROOT STREQUAL "")
-  message(FATAL_ERROR "Set MNN_INSTALL_ROOT to the Android MNN install directory.")
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# --- ONNX Runtime + MediaTek NeuroPilot plugin EP -------------------------------------------
+# libonnxruntime.so comes from the com.microsoft.onnxruntime:onnxruntime-android AAR and the
+# plugin EP libraries come from app/src/main/jniLibs/arm64-v8a. Neither is linked here: the JNI
+# bridge dlopen()s libonnxruntime.so and registers the EP at runtime, using the vendored headers
+# in onnx/include only for struct layout.
+add_library(nous_onnx SHARED onnx_chat_jni.cpp)
+target_compile_features(nous_onnx PRIVATE cxx_std_17)
+target_compile_options(nous_onnx PRIVATE -Wall -Wextra -Werror=return-type)
+target_link_options(nous_onnx PRIVATE "-Wl,-z,max-page-size=16384")
+target_include_directories(nous_onnx PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/onnx/include")
+target_link_libraries(nous_onnx PRIVATE c++_shared android log dl)
+
+# --- MNN (built from a pinned Alibaba/MNN checkout when MNN_SOURCE_ROOT is provided) ---------
+if(NOT DEFINED MNN_SOURCE_ROOT OR MNN_SOURCE_ROOT STREQUAL "" OR
+   NOT DEFINED MNN_INSTALL_ROOT OR MNN_INSTALL_ROOT STREQUAL "")
+  message(STATUS "MNN_SOURCE_ROOT/MNN_INSTALL_ROOT not set: building nous_onnx only (no nous_mnn).")
+  return()
 endif()
 
 set(MNN_LIBRARY "${MNN_INSTALL_ROOT}/lib/${ANDROID_ABI}/libMNN.so")

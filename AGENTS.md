@@ -181,8 +181,10 @@ Regras que **não** podem ser afrouxadas:
 - **MNN** exige `config.json`, `llm.mnn`, `llm.mnn.weight`, `llm_config.json`, `tokenizer.mtok`.
   Repositórios ONNX/GGUF/LiteRT nunca são tratados como pacote MNN (e vice-versa).
 - **ONNX**: baixa o grafo escolhido + **todos** os `_data` externos + tokenizer + `config.json`.
-  O runtime ONNX/NeuroPilot **não está empacotado** — a UI diz "Requires validation"/runtime
-  indisponível; nunca "compatível".
+  O runtime ONNX (`libonnxruntime.so` 1.26.0 do AAR) e o EP NeuroPilot (plugin + capability)
+  **estão empacotados** em arm64-v8a; `nativeCreate` registra o EP, enumera dispositivos e cria a
+  sessão. Geração de tokens ainda **não** existe (`nativeGenerate` = código 5). A UI mostra
+  `nativeDiagnostics` e nunca diz "NPU acelerado" sem dispositivo + sessão.
 - ONNX/GGUF/LiteRT **não** podem ser marcados como MNN-loadable; MNN/GGUF/LiteRT não podem ser
   marcados como ONNX-loadable.
 - Só metadados públicos e downloads explícitos vão para `huggingface.co`. Prompts, conversas,

@@ -52,7 +52,7 @@ class LocalInferenceRepository(
     listOf(
       BackendCapability(InferenceBackend.CPU, true),
       BackendCapability(InferenceBackend.GPU, false, "This app build does not include a verified OpenCL runtime."),
-      BackendCapability(InferenceBackend.NPU, false, "No supported NPU runtime is packaged for this model/device."),
+      BackendCapability(InferenceBackend.NPU, false, "No verified NPU execution path is available for this engine. The ONNX NeuroPilot EP is packaged but reports its own status in Model Hub."),
     )
   },
 ) {
@@ -71,6 +71,9 @@ class LocalInferenceRepository(
 
   private val _readiness = MutableStateFlow(readinessState())
   val readiness: StateFlow<LocalInferenceReadiness> = _readiness.asStateFlow()
+  /** Evidence from the ONNX Runtime bridge for the last ONNX load attempt (null for MNN). */
+  private val _onnxDiagnostics = MutableStateFlow<OnnxRuntimeDiagnostics?>(null)
+  val onnxDiagnostics: StateFlow<OnnxRuntimeDiagnostics?> = _onnxDiagnostics.asStateFlow()
   private val _backendCapabilities = MutableStateFlow(capabilityProvider())
   val backendCapabilities: StateFlow<List<BackendCapability>> = _backendCapabilities.asStateFlow()
   private val _selectedBackend = MutableStateFlow(readBackend())
@@ -115,13 +118,6 @@ class LocalInferenceRepository(
       )
       return false
     }
-    if (engine != LocalInferenceEngine.MNN) {
-      _readiness.value = readinessState(
-        error = "${engine.displayName} execution is unavailable: ONNX Runtime with the NeuroPilot provider is not packaged in this build. " +
-          "The model files are installed, but no inference can run. No engine fallback was performed.",
-      )
-      return false
-    }
     if (!allowGenerationLease && generationLease.isLocked) {
       _readiness.value = readinessState(
         ready = this.engine?.readiness?.value is ModelReadiness.Ready,
@@ -151,6 +147,7 @@ class LocalInferenceRepository(
     engineModel = model
     return try {
       withContext(Dispatchers.IO) { created.load() }
+      if (created is OnnxChatEngine) _onnxDiagnostics.value = created.diagnostics.value
       if (backend == selectedBackend.value) {
         pendingChatHistory?.let { history ->
           created.restoreChatHistory(history)
@@ -179,6 +176,7 @@ class LocalInferenceRepository(
       _readiness.value = readinessState()
       throw cancelled
     } catch (error: Exception) {
+      if (created is OnnxChatEngine) _onnxDiagnostics.value = created.diagnostics.value
       _readiness.value = readinessState(error = error.message ?: "The local model could not be loaded.")
       false
     }
@@ -322,6 +320,7 @@ class LocalInferenceRepository(
         engineBackend = null
         engineEngine = null
         _selectedEngine.value = engine
+        _onnxDiagnostics.value = null
         if (!preferences.putString(ENGINE_PREFERENCE_KEY, engine.name)) {
           _selectedEngine.value = previous
           return@withLock Result.failure(IllegalStateException("The inference engine preference could not be saved."))

@@ -16,6 +16,9 @@ playServicesAuth = "21.4.0"
 nav3Core = "1.0.1"
 lifecycleViewmodelNav3 = "2.10.0"
 workRuntime = "2.9.0"
+# ONNX Runtime Android AAR. 1.26.0 matches the ORT version the prebuilt MediaTek NeuroPilot
+# plugin EP (onnxruntime-ep-neuropilot v0.3.1) is built against; the EP default/min are 1.26.0/1.24.1.
+onnxruntimeAndroid = "1.26.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
@@ -42,6 +45,7 @@ androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runt
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
 androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleViewmodelNav3" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "workRuntime" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntimeAndroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

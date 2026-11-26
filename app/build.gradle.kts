@@ -82,15 +82,17 @@ android {
   // Model weights are downloaded from Hugging Face at runtime into app-private storage.
   // No asset pack (Play Asset Delivery) and no model file is bundled with the APK/bundle.
 
-  if (mnnSourceRoot != null && mnnInstallRoot != null) {
-    // Match the already-installed NDK used to build the pinned MNN runtime.
-    ndkVersion = "27.2.12479018"
-    defaultConfig {
-      ndk {
-        abiFilters += "arm64-v8a"
-      }
-      externalNativeBuild {
-        cmake {
+  // Native runtime packaging. nous_onnx (ONNX Runtime + NeuroPilot plugin EP) is always built;
+  // nous_mnn is added when a pinned MNN checkout/install is available (CMakeLists treats MNN as
+  // optional so the ONNX runtime can be packaged without an MNN build).
+  ndkVersion = "27.2.12479018"
+  defaultConfig {
+    ndk {
+      abiFilters += "arm64-v8a"
+    }
+    externalNativeBuild {
+      cmake {
+        if (mnnSourceRoot != null && mnnInstallRoot != null) {
           arguments += listOf(
             "-DMNN_SOURCE_ROOT=${mnnSourceRoot.absolutePath.replace('\\', '/')}",
             "-DMNN_INSTALL_ROOT=${mnnInstallRoot.absolutePath.replace('\\', '/')}",
@@ -98,22 +100,31 @@ android {
         }
       }
     }
-    externalNativeBuild {
-      cmake {
-        path = file("src/main/cpp/CMakeLists.txt")
-        version = "3.22.1"
+  }
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
+  }
+
+  // Stage the shared C++ runtime that nous_onnx links against (plus libMNN.so when MNN is built).
+  val nativeJniLibsDir = layout.buildDirectory.dir("generated/nativeJniLibs")
+  val libcxxShared = file(mnnSdkRoot.get()).resolve(
+    "ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
+  )
+  val stageNativeRuntime by tasks.registering(Sync::class) {
+    if (mnnSourceRoot != null && mnnInstallRoot != null) {
+      from(mnnInstallRoot.resolve("lib")) {
+        include("*.so")
       }
     }
-    val mnnJniLibsDir = layout.buildDirectory.dir("generated/mnnJniLibs")
-    val stageMnnRuntime by tasks.registering(Sync::class) {
-      from(mnnInstallRoot.resolve("lib"))
-      include("*.so")
-      from(file(mnnSdkRoot.get()).resolve("ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"))
-      into(mnnJniLibsDir.map { it.dir("arm64-v8a") })
-    }
-    sourceSets.getByName("main").jniLibs.srcDir(mnnJniLibsDir.get().asFile)
-    tasks.named("preBuild").configure { dependsOn(stageMnnRuntime) }
+    from(libcxxShared)
+    into(nativeJniLibsDir.map { it.dir("arm64-v8a") })
   }
+  sourceSets.getByName("main").jniLibs.srcDir(nativeJniLibsDir.get().asFile)
+  tasks.named("preBuild").configure { dependsOn(stageNativeRuntime) }
+
 
   buildTypes {
     release {
@@ -188,4 +199,8 @@ dependencies {
 
   // WorkManager — persistent, resumable model downloads
   implementation(libs.androidx.work.runtime.ktx)
+
+  // ONNX Runtime. The AAR packages lib/arm64-v8a/libonnxruntime.so; the JNI bridge dlopen()s it
+  // and registers the NeuroPilot plugin EP from app/src/main/jniLibs/arm64-v8a.
+  implementation(libs.onnxruntime.android)
 }

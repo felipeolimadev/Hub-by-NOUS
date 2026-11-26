@@ -29,6 +29,8 @@ Thumbs.db
 *.apks
 *.so
 !app/src/main/cpp/**
+# Prebuilt plugin-EP binaries are source inputs, not build output (see third_party NOTICE).
+!app/src/main/jniLibs/**/*.so
 
 # Agent scratch: keep textual evidence, drop images
 scratch/**/*.png

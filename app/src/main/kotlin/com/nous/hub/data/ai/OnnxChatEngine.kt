@@ -19,14 +19,15 @@ import kotlinx.coroutines.launch
 /**
  * ONNX Runtime engine implementation for NOUS local inference.
  *
- * This is a **skeleton implementation** that establishes the Kotlin/JNI boundary
- * for ONNX Runtime with the MediaTek NeuroPilot plugin Execution Provider.
+ * The ONNX Runtime native library (`libonnxruntime.so`, from the `onnxruntime-android` AAR) and
+ * the MediaTek NeuroPilot plugin execution provider (`libonnxruntime_providers_neuropilot.so` +
+ * `libneuron_op_capability.so` in `jniLibs/arm64-v8a`) are packaged in the APK. `load()` opens
+ * the runtime with dlopen, registers the plugin EP, enumerates its devices and creates an
+ * `OrtSession` for the selected graph. [diagnostics] carries the evidence.
  *
- * IMPORTANT: This build does NOT package libonnxruntime.so or the NeuroPilot
- * plugin EP (.so). Those native artifacts must be provided separately (see
- * docs/on-device-model-delivery.md and AGENTS.md §12). Until they are present, load()
- * reports "not packaged" and no inference can run. Model files may still be downloaded
- * and installed by Model Hub. No silent fallback to MNN or any other engine occurs.
+ * Token generation (tokenizer + KV cache + sampling) is a later milestone: [generate] reports an
+ * explicit failure instead of fabricating tokens, and no NPU execution is claimed without a
+ * session that actually accepted the EP.
  */
 class OnnxChatEngine(
   private val modelDirectory: File,
@@ -37,6 +38,10 @@ class OnnxChatEngine(
 ) : LocalGenerationEngine {
   private val _readiness = MutableStateFlow<ModelReadiness>(ModelReadiness.Unchecked)
   override val readiness: StateFlow<ModelReadiness> = _readiness.asStateFlow()
+
+  /** Native evidence for the last create attempt (also available when create failed). */
+  private val _diagnostics = MutableStateFlow<OnnxRuntimeDiagnostics?>(null)
+  val diagnostics: StateFlow<OnnxRuntimeDiagnostics?> = _diagnostics.asStateFlow()
 
   private val lifecycleMutex = Mutex()
   private val generationMutex = Mutex()
@@ -94,13 +99,19 @@ class OnnxChatEngine(
       }
       check(handle != 0L) { "ONNX Runtime returned an empty session handle." }
       nativeHandle = handle
+      recordDiagnostics(handle)
       if (closing.get()) return@withLock
       _readiness.value = ModelReadiness.Ready(modelDirectory)
     } catch (cancelled: CancellationException) {
       _readiness.value = ModelReadiness.Unchecked
       throw cancelled
     } catch (error: Exception) {
-      _readiness.value = ModelReadiness.Failed("ONNX Runtime could not load this model: ${error.message}")
+      recordDiagnostics(0L)
+      val detail = _diagnostics.value?.lastError.orEmpty()
+      val message = error.message ?: "ONNX Runtime could not load this model."
+      _readiness.value = ModelReadiness.Failed(
+        if (detail.isNotBlank() && !message.contains(detail)) "$message ($detail)" else message,
+      )
     }
   }
 
@@ -198,6 +209,18 @@ class OnnxChatEngine(
       }
       if (result == 0 && !cancelRequested.get()) {
         trySend(GenerationEvent.Complete(output.toString()))
+      } else if (!cancelRequested.get()) {
+        // Honest failure: the runtime/session are real, token generation is not implemented.
+        val nativeMessage = withContext(Dispatchers.IO) {
+          runCatching { NativeOnnxBridge.nativeLastError(handle) }.getOrNull()
+        }
+        recordDiagnostics(handle)
+        trySend(
+          GenerationEvent.Failure(
+            nativeMessage?.takeIf { it.isNotBlank() }
+              ?: "ONNX token generation is not available (native result code $result).",
+          ),
+        )
       }
       close()
     } catch (cancelled: CancellationException) {
@@ -215,6 +238,16 @@ class OnnxChatEngine(
     synchronized(NativeOnnxBridge.handleLock) {
       nativeHandle.takeIf { it != 0L }?.let(NativeOnnxBridge::nativeCancel)
     }
+  }
+
+  /** Pulls the native JSON evidence and publishes it for Model Hub / Chat. */
+  private suspend fun recordDiagnostics(handle: Long) {
+    if (!NativeOnnxBridge.isAvailable) return
+    val raw = withContext(Dispatchers.IO) {
+      runCatching { NativeOnnxBridge.nativeDiagnostics(handle) }.getOrNull()
+    }
+    val parsed = OnnxRuntimeDiagnostics.parse(raw)
+    if (parsed != null) _diagnostics.value = parsed
   }
 
   private companion object {
@@ -241,7 +274,7 @@ internal fun checkNativeLibraries(): String? {
     try {
       System.loadLibrary(lib.removePrefix("lib").removeSuffix(".so"))
     } catch (e: UnsatisfiedLinkError) {
-      return "Missing $lib in APK jniLibs (not packaged in this build)"
+      return "Missing $lib in the APK (arm64-v8a native libraries)"
     }
   }
   return null
@@ -269,6 +302,12 @@ private object NativeOnnxBridge {
     maxAllTokens: Int,
     enableNeuroPilot: Boolean,
   ): Long
+
+  /** JSON evidence for [handle]; pass 0 to read the last create attempt (including failures). */
+  external fun nativeDiagnostics(handle: Long): String
+
+  /** Exact native error for [handle]; pass 0 to read the last create attempt. */
+  external fun nativeLastError(handle: Long): String
 
   external fun nativeGenerate(
     handle: Long,

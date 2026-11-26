@@ -246,11 +246,21 @@ private fun EngineSelector(state: ModelHubUiState, viewModel: ModelHubViewModel)
             when (option) {
               LocalInferenceEngine.MNN -> "Runs downloaded MNN-LLM packages on the packaged MNN runtime (CPU; OpenCL only when packaged)."
               LocalInferenceEngine.ONNX_NEUROPILOT ->
-                "Files can be downloaded and managed. ONNX Runtime and the NeuroPilot provider are not packaged, so inference is unavailable."
+                "ONNX Runtime and the MediaTek NeuroPilot plugin EP are packaged. A session is created for downloaded ONNX graphs; token generation is not implemented yet."
             },
             color = NousTextMuted,
             style = MaterialTheme.typography.bodySmall,
           )
+          if (option == LocalInferenceEngine.ONNX_NEUROPILOT) {
+            state.onnxRuntimeStatus?.let { status ->
+              Text(
+                status,
+                color = NousTextMuted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "ONNX runtime status" },
+              )
+            }
+          }
         }
       }
     }
@@ -341,8 +351,8 @@ private fun ModelDetail(model: HubModel, state: ModelHubUiState, viewModel: Mode
     if (model.engine == LocalInferenceEngine.ONNX_NEUROPILOT) {
       item {
         Notice(
-          "ONNX Runtime and the NeuroPilot provider are not packaged in this build. Downloading verifies and stores the files, but inference will stay unavailable — this is not a compatibility claim.",
-          danger = true,
+          "ONNX Runtime and the MediaTek NeuroPilot plugin EP are packaged in this build. Downloading verifies and stores the files, and a session can be created for the graph. Token generation is not implemented in this milestone, so Chat reports that explicitly — NPU execution is never claimed without session evidence.",
+          danger = false,
         )
       }
     }

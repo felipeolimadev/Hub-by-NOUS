@@ -147,7 +147,7 @@ object NousGraph {
           BackendCapability(
             InferenceBackend.NPU,
             false,
-            "No supported, verified NPU execution path is packaged for this model/device.",
+            "No verified NPU execution path is available for MNN. The ONNX NeuroPilot plugin EP is packaged and reports its own status in Model Hub.",
           ),
         )
       },

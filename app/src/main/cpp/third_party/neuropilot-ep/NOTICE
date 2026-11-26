@@ -1,0 +1,29 @@
+Third-party native components packaged in app/src/main/jniLibs/arm64-v8a
+=======================================================================
+
+1. libonnxruntime_providers_neuropilot.so
+   MediaTek NeuroPilot plugin execution provider for ONNX Runtime.
+   Source: https://github.com/onnxruntime/onnxruntime-ep-neuropilot
+   Artifact: onnxruntime-ep-neuropilot-v0.3.1-android-arm64-v8a.tar.gz
+   License: MIT (see LICENSE in this directory).
+
+2. libneuron_op_capability.so
+   Per-operator NeuroPilot capability/support-check library, loaded by the plugin EP with
+   dlopen at configure time.
+   Artifact: the same official EP release tarball as above.
+   License: NOT open source. Distributed as a prebuilt binary by MediaTek through the official
+   Microsoft/ONNX Runtime EP release, with no source and no separate license file. It is
+   redistributed here unmodified, under the terms of that release, purely as a runtime
+   dependency of the MIT-licensed plugin EP. Do not reverse engineer or relink it.
+
+3. libonnxruntime.so and libonnxruntime4j_jni.so
+   Come from the Maven Central artifact com.microsoft.onnxruntime:onnxruntime-android
+   (version pinned in gradle/libs.versions.toml) and are NOT copied into this repository.
+   License: MIT (see ../onnxruntime/LICENSE).
+
+4. libc++_shared.so
+   Android NDK 27.2.12479018 runtime, staged by Gradle from the installed NDK.
+   License: Apache License 2.0 with LLVM exceptions (Android NDK).
+
+libneuronusdk_adapter.mtk.so is NOT packaged: it is the MediaTek Neuron runtime provided by the
+device firmware at /system_ext/lib64/ and is loaded by the EP on the device.

@@ -36,6 +36,7 @@ data class ModelHubUiState(
   val installedModels: List<InstalledModel> = emptyList(),
   val activeModelId: String? = null,
   val readinessError: String? = null,
+  val onnxRuntimeStatus: String? = null,
   val downloads: Map<String, DownloadInfo> = emptyMap(),
   val pendingRemoval: InstalledModel? = null,
   val message: String? = null,
@@ -85,6 +86,11 @@ class ModelHubViewModel(
     viewModelScope.launch {
       inference.readiness.collect { readiness ->
         _uiState.update { it.copy(readinessError = readiness.errorMessage) }
+      }
+    }
+    viewModelScope.launch {
+      inference.onnxDiagnostics.collect { diagnostics ->
+        _uiState.update { it.copy(onnxRuntimeStatus = diagnostics?.summary()) }
       }
     }
     viewModelScope.launch {

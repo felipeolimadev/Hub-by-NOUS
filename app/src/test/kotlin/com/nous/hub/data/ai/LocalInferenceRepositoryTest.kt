@@ -90,17 +90,29 @@ class LocalInferenceRepositoryTest {
   }
 
   @Test
-  fun onnxEngineReportsPackagedRuntimeMissing() = runTest {
+  fun onnxEngineRoutesToThePackagedRuntimeInsteadOfBlocking() = runTest {
     val repository = repository(FakeEngine())
     repository.selectEngine(LocalInferenceEngine.ONNX_NEUROPILOT)
     repository.selectModel(
       mnnModel().copy(repoId = "onnx/repo", engine = LocalInferenceEngine.ONNX_NEUROPILOT),
     )
 
+    assertTrue(repository.prepare())
+    assertTrue(repository.readiness.value.isReady)
+  }
+
+  @Test
+  fun onnxEngineLoadFailureIsReportedVerbatim() = runTest {
+    val failure = "ONNX Runtime could not create a session for this graph: " +
+      "RegisterExecutionProviderLibrary(neuropilot): libneuron_op_capability.so not found"
+    val repository = repository(FakeEngine(loadState = ModelReadiness.Failed(failure)))
+    repository.selectEngine(LocalInferenceEngine.ONNX_NEUROPILOT)
+    repository.selectModel(
+      mnnModel().copy(repoId = "onnx/repo", engine = LocalInferenceEngine.ONNX_NEUROPILOT),
+    )
+
     assertFalse(repository.prepare())
-    val error = repository.readiness.value.errorMessage.orEmpty()
-    assertTrue(error.contains("not packaged"))
-    assertTrue(error.contains("No engine fallback"))
+    assertEquals(failure, repository.readiness.value.errorMessage)
   }
 
   private fun repository(engine: FakeEngine) = LocalInferenceRepository(
@@ -123,6 +135,7 @@ class LocalInferenceRepositoryTest {
       GenerationEvent.Token("isolated "),
       GenerationEvent.Complete("isolated result"),
     ),
+    private val loadState: ModelReadiness? = null,
   ) : LocalGenerationEngine {
     private val _readiness = MutableStateFlow<ModelReadiness>(ModelReadiness.Unchecked)
     override val readiness = _readiness
@@ -130,7 +143,7 @@ class LocalInferenceRepositoryTest {
     var chatCalls = 0
 
     override suspend fun load() {
-      _readiness.value = ModelReadiness.Ready(File("/installed/model"))
+      _readiness.value = loadState ?: ModelReadiness.Ready(File("/installed/model"))
     }
 
     override fun generate(prompt: String): Flow<GenerationEvent> {
