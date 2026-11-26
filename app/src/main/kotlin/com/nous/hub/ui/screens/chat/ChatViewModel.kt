@@ -14,6 +14,7 @@ import com.nous.hub.data.ai.a2ui.A2uiStreamEvent
 import com.nous.hub.data.ai.a2ui.A2uiIntentCompiler
 import com.nous.hub.data.ai.a2ui.toProtocolMessage
 import com.nous.hub.data.ai.a2ui.updateJsonPointer
+import com.nous.hub.data.log.AppLogs
 import com.nous.hub.data.modelhub.LocalModelLibraryRepository
 import java.time.Instant
 import java.util.UUID
@@ -66,6 +67,7 @@ class ChatViewModel(
       modelLibrary.refresh()
       val selected = modelLibrary.selectedInstalledModel()
       if (selected != null) localInference.selectModel(selected)
+      AppLogs.event("chat.model.restore", "selected" to (selected?.repoId ?: "none"))
       if (isChatActive) prepareModel()
     }
     viewModelScope.launch {
@@ -132,6 +134,10 @@ class ChatViewModel(
       }
       val selection = localInference.selectBackend(backend)
       if (selection.isFailure) {
+        AppLogs.w(
+          TAG,
+          "backend ${backend.name} could not be selected: ${selection.exceptionOrNull()?.message}",
+        )
         _uiState.update {
           it.copy(
             isSelectingBackend = false,
@@ -154,14 +160,17 @@ class ChatViewModel(
       if (isChatActive) {
         try {
           localInference.prepare()
+          AppLogs.event("chat.backend.select", "backend" to backend.name, "prepared" to true)
         } catch (cancelled: CancellationException) {
           throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+          AppLogs.e(TAG, "backend ${backend.name} failed to prepare", error)
           _uiState.update { it.copy(engineError = "The selected backend couldn’t prepare the local model.") }
         } finally {
           _uiState.update { it.copy(isSelectingBackend = false) }
         }
       } else {
+        AppLogs.event("chat.backend.select", "backend" to backend.name, "prepared" to false)
         _uiState.update { it.copy(isLoadingModel = false) }
       }
     }
@@ -198,6 +207,11 @@ class ChatViewModel(
       }
     }
     _uiState.update { it.copy(benchmark = ChatBenchmarkUiState(isRunning = true, results = initialRows)) }
+    AppLogs.event(
+      "benchmark.start",
+      "available" to initialRows.count { it.status == BackendBenchmarkStatus.WAITING },
+      "model" to current.modelName,
+    )
     benchmarkJob = viewModelScope.launch {
       try {
         for (backend in InferenceBackend.entries) {
@@ -234,6 +248,15 @@ class ChatViewModel(
           _uiState.update { state ->
             state.copy(benchmark = state.benchmark.copy(results = state.benchmark.results.replaceBackendRow(row)))
           }
+          AppLogs.event(
+            "benchmark.row",
+            "backend" to backend.name,
+            "status" to row.status.name,
+            "tokens" to (row.stats?.generatedTokens ?: -1),
+            "totalMs" to (row.stats?.totalMs ?: -1L),
+            "tokensPerSecond" to (row.stats?.tokensPerSecond ?: -1.0),
+            "reason" to row.reason,
+          )
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
@@ -252,6 +275,7 @@ class ChatViewModel(
 
   fun cancelBackendBenchmark() {
     if (!_uiState.value.benchmark.isRunning) return
+    AppLogs.event("benchmark.cancel", "running" to true)
     localInference.cancelBenchmarkGeneration()
     benchmarkJob?.cancel()
     _uiState.update { state ->
@@ -351,11 +375,29 @@ class ChatViewModel(
     val decoder = if (parseA2ui) A2uiStreamDecoder(initialSurface = _uiState.value.a2uiSurface) else null
     val generationOutput = StringBuilder()
     val decodedEvents = mutableListOf<A2uiStreamEvent>()
+    var tokenCount = 0
+    val startedAtMs = System.currentTimeMillis()
+    AppLogs.event(
+      "chat.send",
+      "promptChars" to visiblePrompt.length,
+      "a2ui" to parseA2ui,
+      "model" to current.modelName,
+      "backend" to current.selectedBackend.name,
+    )
     generationJob = viewModelScope.launch {
       try {
         localInference.generateChat(modelPrompt).collect { event ->
           when (event) {
             is GenerationEvent.Token -> {
+              if (tokenCount == 0) {
+                AppLogs.event(
+                  "chat.stream.start",
+                  "model" to current.modelName,
+                  "backend" to current.selectedBackend.name,
+                  "msToFirstToken" to (System.currentTimeMillis() - startedAtMs),
+                )
+              }
+              tokenCount++
               _uiState.update { it.copy(generationPhase = ChatGenerationPhase.STREAMING) }
               generationOutput.append(event.text)
               if (decoder == null) {
@@ -403,8 +445,21 @@ class ChatViewModel(
               _uiState.update { state ->
                 state.copy(isGenerating = false, generationPhase = ChatGenerationPhase.COMPLETE, generationStats = event.stats)
               }
+              AppLogs.event(
+                "chat.complete",
+                "streamedTokens" to tokenCount,
+                "generatedTokens" to (event.stats?.generatedTokens ?: -1),
+                "promptTokens" to (event.stats?.promptTokens ?: -1),
+                "totalMs" to (event.stats?.totalMs ?: (System.currentTimeMillis() - startedAtMs)),
+                "tokensPerSecond" to (event.stats?.tokensPerSecond ?: -1.0),
+                "timeToFirstTokenMs" to (event.stats?.timeToFirstTokenMs ?: -1L),
+                "requestedBackend" to (event.stats?.requestedBackend?.name ?: "unknown"),
+                "observedBackend" to (event.stats?.observedBackend?.name ?: "unknown"),
+                "stopReason" to event.stats?.stopReason,
+              )
             }
             is GenerationEvent.Failure -> {
+              AppLogs.w(TAG, "generation failed: ${event.message}")
               val failureCopy = if (event.message.contains("busy", ignoreCase = true)) {
                 "The local model is busy. Try again shortly."
               } else {
@@ -419,7 +474,8 @@ class ChatViewModel(
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: Exception) {
+      } catch (error: Exception) {
+        AppLogs.e(TAG, "generation pipeline threw", error)
         _uiState.update { state ->
           state.copy(
             engineError = "The response stopped before it finished. Try again.",
@@ -463,6 +519,7 @@ class ChatViewModel(
   }
 
   fun cancelGeneration() {
+    AppLogs.event("chat.cancel", "wasGenerating" to _uiState.value.isGenerating)
     localInference.cancelChatGeneration()
     generationJob?.cancel()
     generationJob = null
@@ -476,11 +533,27 @@ class ChatViewModel(
   private fun prepareModel() {
     viewModelScope.launch {
       _uiState.update { it.copy(isLoadingModel = true, modelReady = false, engineError = null) }
+      val model = localInference.selectedModel.value?.repoId ?: "none"
+      val engine = localInference.selectedEngine.value.name
+      val backend = localInference.selectedBackend.value.name
+      AppLogs.event("chat.prepare.start", "engine" to engine, "model" to model, "backend" to backend)
       try {
-        localInference.prepare()
+        val prepared = localInference.prepare()
+        AppLogs.event(
+          "chat.prepare.result",
+          "ready" to prepared,
+          "engine" to engine,
+          "model" to model,
+          "backend" to backend,
+          "reason" to localInference.readiness.value.errorMessage,
+        )
+        if (!prepared) {
+          AppLogs.w(TAG, "local model not ready: ${localInference.readiness.value.errorMessage}")
+        }
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: Exception) {
+      } catch (error: Exception) {
+        AppLogs.e(TAG, "local model prepare threw", error)
         _uiState.update {
           it.copy(isLoadingModel = false, modelReady = false, engineError = "The local model couldn’t be prepared. Try again.")
         }
@@ -508,6 +581,7 @@ class ChatViewModel(
   )
 
   private companion object {
+    const val TAG = "Chat"
     const val BENCHMARK_PROMPT = "Write two short sentences about a fictional garden in spring."
     const val MAX_A2UI_VALUE_CHARS = 8_192
     const val MAX_A2UI_DATA_CHARS = 32_768

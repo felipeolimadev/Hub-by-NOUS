@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nous.hub.data.ai.LocalInferenceEngine
 import com.nous.hub.data.ai.LocalInferenceRepository
+import com.nous.hub.data.log.AppLogs
 import com.nous.hub.data.modelhub.CatalogPage
 import com.nous.hub.data.modelhub.DownloadFileSpec
 import com.nous.hub.data.modelhub.DownloadInfo
@@ -66,6 +67,11 @@ class ModelHubViewModel(
 
   init {
     _uiState.update { it.copy(engine = inference.selectedEngine.value) }
+    AppLogs.event(
+      "modelhub.open",
+      "engine" to inference.selectedEngine.value.name,
+      "model" to (inference.selectedModel.value?.repoId ?: "none"),
+    )
     observeState()
     restoreSelection()
     loadSuggestions(inference.selectedEngine.value)
@@ -126,9 +132,16 @@ class ModelHubViewModel(
       try {
         val model = catalog.fetchModel(repoId, engine)
         _uiState.update { it.copy(suggested = listOfNotNull(model).filter { it.engine == engine }) }
+        AppLogs.event(
+          "modelhub.suggestions",
+          "engine" to engine.name,
+          "repo" to repoId,
+          "count" to (if (model != null) 1 else 0),
+        )
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: Exception) {
+      } catch (error: Exception) {
+        AppLogs.w(TAG, "suggested model $repoId could not be read: ${error.message}")
         _uiState.update { it.copy(suggested = emptyList()) }
       }
     }
@@ -140,6 +153,7 @@ class ModelHubViewModel(
     viewModelScope.launch {
       val result = inference.selectEngine(engine)
       if (result.isFailure) {
+        AppLogs.e(TAG, "engine ${engine.name} could not be selected", result.exceptionOrNull())
         _uiState.update { it.copy(error = result.exceptionOrNull()?.message ?: "Engine selection failed.") }
         return@launch
       }
@@ -147,6 +161,11 @@ class ModelHubViewModel(
       // selection stays empty and inference reports it explicitly.
       val selected = library.selectedInstalledModel()?.takeIf { it.engine == engine }
       inference.selectModel(selected)
+      AppLogs.event(
+        "modelhub.engine.select",
+        "engine" to engine.name,
+        "model" to (selected?.repoId ?: "none"),
+      )
       _uiState.update {
         it.copy(
           engine = engine,
@@ -172,12 +191,24 @@ class ModelHubViewModel(
     if (current.query.isBlank()) return
     viewModelScope.launch {
       _uiState.update { it.copy(loading = true, error = null) }
+      AppLogs.event(
+        "modelhub.search",
+        "engine" to current.engine.name,
+        "queryChars" to current.query.length,
+        "query" to current.query.take(MAX_LOGGED_QUERY_CHARS),
+      )
       try {
         val page = catalog.search(current.query, current.engine, 0)
         _uiState.update { it.copy(page = page, offset = 0, loading = false) }
+        AppLogs.event(
+          "modelhub.search.result",
+          "count" to page.models.size,
+          "hasMore" to page.hasMore,
+        )
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
+        AppLogs.e(TAG, "Hugging Face search failed", error)
         _uiState.update {
           it.copy(loading = false, error = error.message ?: "Hugging Face search is unavailable.")
         }
@@ -197,15 +228,23 @@ class ModelHubViewModel(
         _uiState.update {
           it.copy(page = CatalogPage(existingPage.models + next.models, next.hasMore), offset = nextOffset, loading = false)
         }
+        AppLogs.event("modelhub.search.more", "offset" to nextOffset, "count" to next.models.size)
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: Exception) {
+      } catch (error: Exception) {
+        AppLogs.w(TAG, "next search page failed: ${error.message}")
         _uiState.update { it.copy(error = "Could not load the next page.", loading = false) }
       }
     }
   }
 
   fun selectModel(model: HubModel) {
+    AppLogs.event(
+      "modelhub.model.select",
+      "repo" to model.id,
+      "engine" to model.engine.name,
+      "compatibility" to model.compatibility.name,
+    )
     _uiState.update { it.copy(selectedModel = model, isDetailOpen = true, message = null, error = null) }
     if (model.installFiles.all { it.bytes != null }) return
     // The search endpoint may omit per-file sizes; re-read the exact repository manifest so the
@@ -235,17 +274,27 @@ class ModelHubViewModel(
   /** Starts the complete, pinned manifest download for one catalog model. */
   fun startDownload(model: HubModel) {
     if (!model.canDownload) {
+      AppLogs.w(TAG, "download refused for ${model.id}: ${model.explanation}")
       _uiState.update { it.copy(error = model.explanation) }
       return
     }
     val spec = model.toDownloadSpec()
     downloadManager.enqueue(spec)
+    AppLogs.event(
+      "download.enqueue",
+      "repo" to model.id,
+      "engine" to model.engine.name,
+      "files" to spec.files.size,
+      "totalBytes" to spec.totalBytes,
+      "revision" to (model.revision ?: "main"),
+    )
     _uiState.update {
       it.copy(message = "Downloading ${model.id}. Files are stored inside this app.", error = null)
     }
   }
 
   fun cancelDownload(repoId: String) {
+    AppLogs.event("download.cancel", "repo" to repoId)
     downloadManager.cancel(repoId)
     _uiState.update { it.copy(message = "Download paused. Partial files are kept for resume.") }
   }
@@ -253,6 +302,7 @@ class ModelHubViewModel(
   fun retryDownload(repoId: String) {
     val known = downloadManager.spec(repoId)
     if (known != null) {
+      AppLogs.event("download.retry", "repo" to repoId, "fromManifest" to false)
       downloadManager.retry(known)
       _uiState.update { it.copy(message = "Retrying $repoId.", error = null) }
       return
@@ -265,14 +315,17 @@ class ModelHubViewModel(
           ?: _uiState.value.engine
         val model = catalog.fetchModel(repoId, engine)
         if (model == null || !model.canDownload) {
+          AppLogs.w(TAG, "retry refused for $repoId: the manifest is no longer downloadable")
           _uiState.update { it.copy(error = "The Hugging Face manifest for $repoId is no longer downloadable.") }
           return@launch
         }
+        AppLogs.event("download.retry", "repo" to repoId, "fromManifest" to true)
         downloadManager.retry(model.toDownloadSpec())
         _uiState.update { it.copy(message = "Retrying $repoId.", error = null) }
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
+        AppLogs.e(TAG, "download retry failed for $repoId", error)
         _uiState.update { it.copy(error = error.message ?: "Could not restart the download.") }
       }
     }
@@ -292,6 +345,13 @@ class ModelHubViewModel(
       }
       inference.selectModel(library.installedModel(repoId) ?: model)
       val prepared = inference.prepare()
+      AppLogs.event(
+        "modelhub.model.activate",
+        "repo" to model.repoId,
+        "engine" to model.engine.name,
+        "prepared" to prepared,
+        "reason" to inference.readiness.value.errorMessage,
+      )
       _uiState.update {
         it.copy(
           message = if (prepared) "Selected ${model.repoId}." else null,
@@ -319,10 +379,12 @@ class ModelHubViewModel(
         }
         library.removeInstalledModel(model.repoId)
         downloadManager.removeInstalled(model.repoId)
+        AppLogs.event("model.remove", "repo" to model.repoId, "engine" to model.engine.name, "bytes" to model.totalBytes)
         _uiState.update { it.copy(pendingRemoval = null, message = "Removed ${model.repoId}.") }
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
+        AppLogs.e(TAG, "could not remove ${model.repoId}", error)
         _uiState.update {
           it.copy(pendingRemoval = null, error = error.message ?: "Could not remove ${model.repoId}.")
         }
@@ -335,8 +397,17 @@ class ModelHubViewModel(
   }
 
   private suspend fun onPackageInstalled(manifest: com.nous.hub.data.modelhub.InstalledPackageManifest) {
+    AppLogs.event(
+      "package.install",
+      "repo" to manifest.repoId,
+      "engine" to manifest.engine,
+      "format" to manifest.format,
+      "bytes" to manifest.totalBytes,
+      "revision" to manifest.revision,
+    )
     val engine = runCatching { LocalInferenceEngine.valueOf(manifest.engine) }.getOrNull()
     if (engine == null) {
+      AppLogs.e(TAG, "installed package reported unknown engine ${manifest.engine}")
       _uiState.update { it.copy(error = "The installed package reported an unknown engine: ${manifest.engine}.") }
       return
     }
@@ -370,6 +441,12 @@ class ModelHubViewModel(
     }
     inference.selectModel(library.installedModel(manifest.repoId) ?: installed)
     val prepared = inference.prepare()
+    AppLogs.event(
+      "package.activate",
+      "repo" to manifest.repoId,
+      "prepared" to prepared,
+      "reason" to inference.readiness.value.errorMessage,
+    )
     _uiState.update {
       it.copy(
         isDetailOpen = false,
@@ -400,8 +477,10 @@ class ModelHubViewModel(
   )
 
   private companion object {
+    const val TAG = "ModelHub"
     const val PAGE_SIZE = 20
     const val MAX_QUERY_CHARS = 160
+    const val MAX_LOGGED_QUERY_CHARS = 80
   }
 }
 

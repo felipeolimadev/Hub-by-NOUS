@@ -1,6 +1,7 @@
 package com.nous.hub.data.modelhub
 
 import com.nous.hub.data.ai.LocalInferenceEngine
+import com.nous.hub.data.log.AppLogs
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URLEncoder
@@ -44,6 +45,7 @@ class HuggingFaceModelCatalog {
   }
 
   private fun get(url: String): String {
+    val startedAtMs = System.currentTimeMillis()
     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
       connectTimeout = 12_000
       readTimeout = 20_000
@@ -53,10 +55,24 @@ class HuggingFaceModelCatalog {
       setRequestProperty("User-Agent", USER_AGENT)
     }
     return try {
-      if (connection.responseCode !in 200..299) {
-        throw IOException("Hugging Face returned HTTP ${connection.responseCode}.")
+      val code = connection.responseCode
+      AppLogs.event(
+        "http.hf.metadata",
+        "status" to code,
+        "path" to url.substringAfter("huggingface.co").substringBefore('?'),
+        "ms" to (System.currentTimeMillis() - startedAtMs),
+      )
+      if (code !in 200..299) {
+        throw IOException("Hugging Face returned HTTP $code.")
       }
       connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    } catch (error: IOException) {
+      AppLogs.w(
+        "HuggingFace",
+        "metadata request failed: ${error.message} (${System.currentTimeMillis() - startedAtMs} ms)",
+        error,
+      )
+      throw error
     } finally {
       connection.disconnect()
     }

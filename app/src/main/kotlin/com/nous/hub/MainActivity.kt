@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nous.hub.data.NousGraph
+import com.nous.hub.data.log.AppLogs
 import com.nous.hub.ui.haptics.LocalNousHaptics
 import com.nous.hub.ui.haptics.ViewHaptics
 import com.nous.hub.ui.theme.NousBackground
@@ -37,7 +38,16 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
+    // The Application already installed the durable app log; installing again is a no-op and
+    // keeps the logger available if this Activity is ever hosted without NousApplication.
+    AppLogs.install(applicationContext)
     NousGraph.install(applicationContext)
+    AppLogs.logStartupEnvironment()
+    AppLogs.event(
+      "activity.create",
+      "restored" to (savedInstanceState != null),
+      "state" to (savedInstanceState?.size() ?: 0),
+    )
 
     enableEdgeToEdge()
     window.isNavigationBarContrastEnforced = false
@@ -54,5 +64,36 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    AppLogs.d(TAG, "onStart")
+  }
+
+  override fun onResume() {
+    super.onResume()
+    AppLogs.d(TAG, "onResume")
+  }
+
+  override fun onPause() {
+    AppLogs.d(TAG, "onPause")
+    // Make the last lines durable before the activity can be killed in the background.
+    AppLogs.instance().flushNow()
+    super.onPause()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    AppLogs.d(TAG, "onStop")
+  }
+
+  override fun onDestroy() {
+    AppLogs.event("activity.destroy", "finishing" to isFinishing)
+    super.onDestroy()
+  }
+
+  private companion object {
+    const val TAG = "MainActivity"
   }
 }

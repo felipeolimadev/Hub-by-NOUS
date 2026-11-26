@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nous.hub.ui.screens.hub.nousClickable
@@ -51,8 +52,8 @@ import com.nous.hub.ui.theme.accentColor
  * ```
  *
  * [onOpenNotifications] / [onOpenProfile] attach the two modal affordances;
- * leaving them null keeps the Phase 2 header for screens that don't need
- * them (used by tests/preview).
+ * [onOpenAppLog] pushes the in-app log viewer; leaving any of them null keeps the
+ * Phase 2 header for screens that don't need them (used by tests/preview).
  */
 @Composable
 fun BrandHeader(
@@ -60,6 +61,7 @@ fun BrandHeader(
   modifier: Modifier = Modifier,
   onOpenNotifications: (() -> Unit)? = null,
   onOpenProfile: (() -> Unit)? = null,
+  onOpenAppLog: (() -> Unit)? = null,
 ) {
   Column(modifier = modifier.fillMaxWidth().background(NousBackground)) {
     Row(
@@ -89,14 +91,18 @@ fun BrandHeader(
           modifier = Modifier.padding(start = 16.dp, top = 2.dp),
         )
       }
-      Spacer(Modifier.weight(1f))
       Text(
         text = contextTitle,
         style = NousTextStyles.Breadcrumb,
         color = NousPageIntro,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1f),
       )
+      if (onOpenAppLog != null) {
+        AppLogButton(onClick = onOpenAppLog)
+      }
       if (onOpenNotifications != null) {
         NotificationBellButton(onClick = onOpenNotifications)
       }
@@ -132,6 +138,26 @@ private fun NotificationBellButton(onClick: () -> Unit) {
           .drawBehind { drawCircle(color = NousBackground, radius = 3.dp.toPx()) }
           .size(4.dp)
           .background(accentColor(), CircleShape)
+    )
+  }
+}
+
+/**
+ * The app-log affordance, next to the bell. Same 48dp topbar target as every
+ * other header action; the document icon opens the in-app log viewer so the
+ * user can copy/share the full log without a PC.
+ */
+@Composable
+private fun AppLogButton(onClick: () -> Unit) {
+  Box(
+    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).nousClickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      NousIcons.Log,
+      contentDescription = "App log",
+      tint = NousTopbarIcon,
+      modifier = Modifier.size(20.dp),
     )
   }
 }

@@ -1,6 +1,7 @@
 package com.nous.hub.data.ai
 
 import com.nous.hub.data.modelhub.InstalledModel
+import com.nous.hub.data.log.AppLogs
 import com.nous.hub.data.persistence.KeyValueStore
 import com.nous.hub.data.persistence.MapKeyValueStore
 import java.io.File
@@ -100,10 +101,15 @@ class LocalInferenceRepository(
     allowGenerationLease: Boolean,
   ): Boolean {
     if (model == null) {
+      AppLogs.w(TAG, "prepare: no model selected")
       _readiness.value = readinessState(error = NO_MODEL_ERROR)
       return false
     }
     if (model.engine != engine) {
+      AppLogs.e(
+        TAG,
+        "prepare: engine/model mismatch (engine=${engine.name}, model=${model.repoId}, modelEngine=${model.engine.name})",
+      )
       _readiness.value = readinessState(
         error = "The selected model ${model.repoId} is installed for ${model.engine.displayName}. " +
           "Switch the engine to ${model.engine.displayName} or select an ${engine.displayName} model in Model Hub. No engine fallback was performed.",
@@ -112,6 +118,7 @@ class LocalInferenceRepository(
     }
     val modelDir = modelDirectoryProvider(engine, model)
     if (modelDir == null) {
+      AppLogs.e(TAG, "prepare: package missing or incomplete for ${model.repoId}")
       _readiness.value = readinessState(
         error = "The installed files for ${model.repoId} are missing or incomplete. " +
           "Open Model Hub to verify or download this model again.",
@@ -119,6 +126,7 @@ class LocalInferenceRepository(
       return false
     }
     if (!allowGenerationLease && generationLease.isLocked) {
+      AppLogs.w(TAG, "prepare: model busy with another request")
       _readiness.value = readinessState(
         ready = this.engine?.readiness?.value is ModelReadiness.Ready,
         generating = true,
@@ -134,6 +142,13 @@ class LocalInferenceRepository(
       _readiness.value = readinessState(ready = true)
       return true
     }
+    AppLogs.event(
+      "inference.load.start",
+      "engine" to engine.name,
+      "model" to model.repoId,
+      "backend" to backend.name,
+      "package" to modelDir.name,
+    )
     if (current != null && engineBackend == selectedBackend.value) {
       pendingChatHistory = current.snapshotChatHistory()
     }
@@ -147,7 +162,10 @@ class LocalInferenceRepository(
     engineModel = model
     return try {
       withContext(Dispatchers.IO) { created.load() }
-      if (created is OnnxChatEngine) _onnxDiagnostics.value = created.diagnostics.value
+      if (created is OnnxChatEngine) {
+        _onnxDiagnostics.value = created.diagnostics.value
+        logOnnxDiagnostics(created.diagnostics.value)
+      }
       if (backend == selectedBackend.value) {
         pendingChatHistory?.let { history ->
           created.restoreChatHistory(history)
@@ -156,14 +174,22 @@ class LocalInferenceRepository(
       }
       when (val state = created.readiness.value) {
         is ModelReadiness.Ready -> {
+          AppLogs.event(
+            "inference.ready",
+            "engine" to engine.name,
+            "model" to model.repoId,
+            "backend" to backend.name,
+          )
           _readiness.value = readinessState(ready = true)
           true
         }
         is ModelReadiness.Unavailable -> {
+          AppLogs.e(TAG, "inference unavailable: ${state.reason}")
           _readiness.value = readinessState(error = state.reason)
           false
         }
         is ModelReadiness.Failed -> {
+          AppLogs.e(TAG, "inference failed: ${state.reason}")
           _readiness.value = readinessState(error = state.reason)
           false
         }
@@ -176,7 +202,11 @@ class LocalInferenceRepository(
       _readiness.value = readinessState()
       throw cancelled
     } catch (error: Exception) {
-      if (created is OnnxChatEngine) _onnxDiagnostics.value = created.diagnostics.value
+      if (created is OnnxChatEngine) {
+        _onnxDiagnostics.value = created.diagnostics.value
+        logOnnxDiagnostics(created.diagnostics.value)
+      }
+      AppLogs.e(TAG, "inference load threw for ${model.repoId}", error)
       _readiness.value = readinessState(error = error.message ?: "The local model could not be loaded.")
       false
     }
@@ -184,6 +214,25 @@ class LocalInferenceRepository(
 
   /** Chat stream uses the persistent Chat session, while sharing the same generation lease. */
   fun generateChat(prompt: String): Flow<GenerationEvent> = guardedGeneration(Consumer.CHAT, prompt) { it.generate(prompt) }
+
+  private fun logOnnxDiagnostics(diagnostics: OnnxRuntimeDiagnostics?) {
+    if (diagnostics == null) {
+      AppLogs.w(TAG, "ONNX diagnostics were not reported by the native bridge")
+      return
+    }
+    AppLogs.event(
+      "onnx.diagnostics",
+      "ortVersion" to diagnostics.ortVersion,
+      "envCreated" to diagnostics.envCreated,
+      "providerLoaded" to diagnostics.providerLoaded,
+      "epDeviceCount" to diagnostics.epDeviceCount,
+      "epAppended" to diagnostics.epAppended,
+      "sessionCreated" to diagnostics.sessionCreated,
+      "generationSupported" to diagnostics.generationSupported,
+      "devices" to diagnostics.epDeviceNames.distinct().joinToString(","),
+      "lastError" to diagnostics.lastError,
+    )
+  }
 
   /** Generates one independent prompt without exposing or appending to Chat history. */
   suspend fun generateIsolated(prompt: String): Result<String> {
@@ -212,11 +261,20 @@ class LocalInferenceRepository(
     maxNewTokens: Int? = null,
   ): Result<InferenceResult> {
     if (prompt.isBlank()) return Result.failure(IllegalArgumentException("Prompt must not be blank."))
+    AppLogs.event(
+      "generation.isolated.start",
+      "consumer" to consumer.name,
+      "promptChars" to prompt.length,
+      "backend" to backend.name,
+      "model" to modelName,
+    )
     val capability = backendCapabilities.value.firstOrNull { it.backend == backend }
     if (capability?.supported != true) {
+      AppLogs.w(TAG, "isolated generation refused: backend ${backend.name} unavailable")
       return Result.failure(IllegalArgumentException(capability?.reason ?: "This backend is unavailable."))
     }
     if (!generationLease.tryLock()) {
+      AppLogs.w(TAG, "isolated generation refused: model busy")
       return Result.failure(IllegalStateException("The local model is busy with another request."))
     }
     activeConsumer = consumer
@@ -246,6 +304,7 @@ class LocalInferenceRepository(
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (error: Exception) {
+      AppLogs.e(TAG, "isolated generation failed", error)
       Result.failure(error)
     } finally {
       activeConsumer = null
@@ -271,10 +330,12 @@ class LocalInferenceRepository(
   suspend fun selectBackend(backend: InferenceBackend): Result<Unit> {
     val capability = backendCapabilities.value.firstOrNull { it.backend == backend }
     if (capability?.supported != true) {
+      AppLogs.w(TAG, "backend ${backend.name} refused: ${capability?.reason ?: "unavailable"}")
       return Result.failure(IllegalArgumentException(capability?.reason ?: "This backend is unavailable."))
     }
     if (backend == selectedBackend.value) return Result.success(Unit)
     if (!generationLease.tryLock()) {
+      AppLogs.w(TAG, "backend ${backend.name} refused: model busy")
       return Result.failure(IllegalStateException("The local model is busy with another request."))
     }
     return try {
@@ -292,9 +353,11 @@ class LocalInferenceRepository(
           _selectedBackend.value = previousBackend
           return@withLock Result.failure(IllegalStateException("The backend preference could not be saved."))
         }
+        AppLogs.event("inference.backend.select", "backend" to backend.name, "previous" to previousBackend.name)
         Result.success(Unit)
       }
     } catch (error: Exception) {
+      AppLogs.e(TAG, "backend switch threw", error)
       Result.failure(error)
     } finally {
       generationLease.unlock()
@@ -306,6 +369,7 @@ class LocalInferenceRepository(
   suspend fun selectEngine(engine: LocalInferenceEngine): Result<Unit> {
     if (engine == selectedEngine.value) return Result.success(Unit)
     if (!generationLease.tryLock()) {
+      AppLogs.w(TAG, "engine ${engine.name} refused: model busy")
       return Result.failure(IllegalStateException("The local model is busy with another request."))
     }
     return try {
@@ -325,9 +389,11 @@ class LocalInferenceRepository(
           _selectedEngine.value = previous
           return@withLock Result.failure(IllegalStateException("The inference engine preference could not be saved."))
         }
+        AppLogs.event("inference.engine.select", "engine" to engine.name, "previous" to previous.name)
         Result.success(Unit)
       }
     } catch (error: Exception) {
+      AppLogs.e(TAG, "engine switch threw", error)
       Result.failure(error)
     } finally {
       generationLease.unlock()
@@ -342,6 +408,7 @@ class LocalInferenceRepository(
       return Result.success(Unit)
     }
     if (!generationLease.tryLock()) {
+      AppLogs.w(TAG, "model ${model?.repoId ?: "none"} refused: model busy")
       return Result.failure(IllegalStateException("The local model is busy with another request."))
     }
     return try {
@@ -356,9 +423,15 @@ class LocalInferenceRepository(
         engineEngine = null
         engineModel = null
         _selectedModel.value = model
+        AppLogs.event(
+          "inference.model.select",
+          "model" to (model?.repoId ?: "none"),
+          "engine" to (model?.engine?.name ?: "none"),
+        )
         Result.success(Unit)
       }
     } catch (error: Exception) {
+      AppLogs.e(TAG, "model selection threw", error)
       Result.failure(error)
     } finally {
       generationLease.unlock()
@@ -375,12 +448,22 @@ class LocalInferenceRepository(
       emit(GenerationEvent.Failure("Write a message before sending it."))
       return@flow
     }
+    AppLogs.event(
+      "generation.chat.start",
+      "consumer" to consumer.name,
+      "promptChars" to prompt.length,
+      "model" to modelName,
+      "engine" to selectedEngine.value.name,
+      "backend" to selectedBackend.value.name,
+    )
     if (!prepare()) {
+      AppLogs.w(TAG, "chat generation refused: ${_readiness.value.errorMessage}")
       emit(GenerationEvent.Failure(_readiness.value.errorMessage ?: "The local model is unavailable."))
       return@flow
     }
     val activeEngine = this@LocalInferenceRepository.engine
     if (!generationLease.tryLock()) {
+      AppLogs.w(TAG, "chat generation refused: model busy")
       emit(GenerationEvent.Failure("The local model is busy with another request."))
       return@flow
     }
@@ -433,6 +516,7 @@ class LocalInferenceRepository(
   private enum class Consumer { CHAT, ISOLATED, BENCHMARK }
 
   private companion object {
+    const val TAG = "Inference"
     const val BACKEND_PREFERENCE_KEY = "local_inference_backend"
     const val ENGINE_PREFERENCE_KEY = "local_inference_engine"
     const val NO_MODEL_ERROR =

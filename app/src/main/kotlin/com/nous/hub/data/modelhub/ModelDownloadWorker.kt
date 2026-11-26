@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
+import com.nous.hub.data.log.AppLogs
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -36,11 +37,24 @@ class ModelDownloadWorker(
   private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
   override suspend fun doWork(): ListenableWorker.Result {
+    // WorkManager can run before (or without) MainActivity; make sure the durable logger and
+    // its previous-session rotation exist in this process too.
+    AppLogs.install(applicationContext)
     val specJson = inputData.getString(KEY_SPEC)
       ?: return permanentFailure("The download request is missing its file manifest.")
     val spec = runCatching { json.decodeFromString(DownloadSpec.serializer(), specJson) }.getOrNull()
       ?: return permanentFailure("The download request manifest could not be read.")
     if (spec.files.isEmpty()) return permanentFailure("The download request contains no files.")
+
+    AppLogs.event(
+      "worker.start",
+      "repo" to spec.repoId,
+      "engine" to spec.engine,
+      "format" to spec.format,
+      "files" to spec.files.size,
+      "totalBytes" to spec.totalBytes,
+      "attempt" to runAttemptCount,
+    )
 
     val store = ModelPackageStore(File(applicationContext.filesDir, MODELS_DIRECTORY))
     val staging = store.stagingDirectory(spec.repoId)
@@ -56,6 +70,10 @@ class ModelDownloadWorker(
       val missingBytes = (spec.totalBytes - alreadyStaged).coerceAtLeast(0L)
       val usable = store.usableSpaceBytes()
       if (usable in 1 until missingBytes + FREE_SPACE_MARGIN_BYTES) {
+        AppLogs.e(
+          "Download",
+          "not enough free space for ${spec.repoId}: need ${formatBytes(missingBytes)}, have ${formatBytes(usable)}",
+        )
         return permanentFailure(
           "Not enough free space: ${formatBytes(missingBytes)} still needed, ${formatBytes(usable)} available.",
         )
@@ -81,11 +99,20 @@ class ModelDownloadWorker(
           }
         }
         completedBytes += size
+        AppLogs.event("worker.file.done", "path" to file.path, "bytes" to size, "index" to index)
         reportProgress(spec, completedBytes, index, "downloading", 0L)
       }
 
       reportProgress(spec, completedBytes, spec.files.lastIndex, "verifying", 0L)
+      AppLogs.event("worker.verify", "repo" to spec.repoId, "bytes" to completedBytes)
       val manifest = withContext(Dispatchers.IO) { store.commit(spec.repoId, spec) }
+      AppLogs.event(
+        "worker.complete",
+        "repo" to manifest.repoId,
+        "engine" to manifest.engine,
+        "bytes" to manifest.totalBytes,
+        "files" to manifest.files.size,
+      )
       ListenableWorker.Result.success(
         workDataOf(
           KEY_REPO_ID to manifest.repoId,
@@ -99,14 +126,18 @@ class ModelDownloadWorker(
       )
     } catch (cancelled: CancellationException) {
       // WorkManager owns cancellation (pause/cancel). Partial `.part` files are kept for resume.
+      AppLogs.event("worker.cancel", "repo" to spec.repoId)
       throw cancelled
     } catch (error: IOException) {
       if (error.isTransientNetworkFailure() && runAttemptCount < MAX_NETWORK_ATTEMPTS) {
+        AppLogs.w("Download", "transient network failure for ${spec.repoId}; retrying", error)
         ListenableWorker.Result.retry()
       } else {
+        AppLogs.e("Download", "download failed for ${spec.repoId}: ${error.message}", error)
         permanentFailure(error.message ?: "The download failed.")
       }
     } catch (error: Exception) {
+      AppLogs.e("Download", "download threw for ${spec.repoId}", error)
       permanentFailure(error.message ?: error.javaClass.simpleName)
     }
   }
@@ -150,6 +181,13 @@ class ModelDownloadWorker(
     val connection = openWithRedirects(file.url, rangeStart = existing)
     try {
       val code = connection.responseCode
+      AppLogs.event(
+        "http.hf.file",
+        "status" to code,
+        "path" to file.path,
+        "expectedBytes" to file.bytes,
+        "resumeFrom" to existing,
+      )
       if (code == HttpURLConnection.HTTP_OK && existing > 0L) {
         // The origin ignored the Range request: restart this file from zero.
         existing = 0L

@@ -18,3 +18,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsKey : NavKey
 
 @Serializable data class ModelHubKey(val returnToChat: Boolean) : NavKey
+
+/** Pushed (not a bottom-nav tab): the in-app log viewer, reachable from the header. */
+@Serializable data object LogViewerKey : NavKey

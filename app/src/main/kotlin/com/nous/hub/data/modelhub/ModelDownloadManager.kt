@@ -2,6 +2,7 @@ package com.nous.hub.data.modelhub
 
 import android.content.Context
 import androidx.work.BackoffPolicy
+import com.nous.hub.data.log.AppLogs
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -10,6 +11,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -81,6 +83,8 @@ class ModelDownloadManager(
   /** In-memory specs, used to retry without re-querying Hugging Face in this process. */
   private val specs = ConcurrentHashMap<String, DownloadSpec>()
   private val reportedCompletions = ConcurrentHashMap.newKeySet<String>()
+  private val lastLoggedStatus = ConcurrentHashMap<String, String>()
+  private val lastProgressLogAt = ConcurrentHashMap<String, Long>()
   private var pollJob: kotlinx.coroutines.Job? = null
 
   init {
@@ -113,6 +117,14 @@ class ModelDownloadManager(
     specs[spec.repoId] = spec
     val request = buildRequest(spec)
     workManager.enqueueUniqueWork(uniqueName(spec.repoId), ExistingWorkPolicy.KEEP, request)
+    AppLogs.event(
+      "download.work.enqueue",
+      "repo" to spec.repoId,
+      "engine" to spec.engine,
+      "files" to spec.files.size,
+      "totalBytes" to spec.totalBytes,
+      "revision" to (spec.revision ?: "main"),
+    )
     startPolling()
     return request.id.toString()
   }
@@ -122,12 +134,14 @@ class ModelDownloadManager(
     specs[spec.repoId] = spec
     val request = buildRequest(spec)
     workManager.enqueueUniqueWork(uniqueName(spec.repoId), ExistingWorkPolicy.REPLACE, request)
+    AppLogs.event("download.work.retry", "repo" to spec.repoId, "files" to spec.files.size)
     startPolling()
     return request.id.toString()
   }
 
   /** Pauses (cancels) a download. Completed files and `.part` data stay for resume. */
   fun cancel(repoId: String) {
+    AppLogs.event("download.work.cancel", "repo" to repoId)
     workManager.cancelUniqueWork(uniqueName(repoId))
   }
 
@@ -145,6 +159,9 @@ class ModelDownloadManager(
     workManager.cancelUniqueWork(uniqueName(repoId))
     specs.remove(repoId)
     store.remove(repoId)
+    lastLoggedStatus.remove(repoId)
+    lastProgressLogAt.remove(repoId)
+    AppLogs.event("download.remove", "repo" to repoId)
   }
 
   private fun buildRequest(spec: DownloadSpec) =
@@ -205,7 +222,46 @@ class ModelDownloadManager(
         state = info.state,
       )
     }
+    logDownloadStates(_downloads.value)
   }
+
+  /**
+   * Status transitions always produce one line; progress is sampled at most once per second
+   * per repository so the log stays readable during multi-gigabyte downloads.
+   */
+  private fun logDownloadStates(downloads: Map<String, DownloadInfo>) {
+    val now = System.currentTimeMillis()
+    for ((repoId, info) in downloads) {
+      val previous = lastLoggedStatus.put(repoId, info.status.name)
+      if (previous != info.status.name) {
+        AppLogs.event(
+          "download.state",
+          "repo" to repoId,
+          "status" to info.status.name,
+          "progress" to percent(info.progress),
+          "downloadedBytes" to info.downloadedBytes,
+          "totalBytes" to info.totalBytes,
+          "fileIndex" to info.currentFileIndex,
+          "totalFiles" to info.totalFiles,
+          "error" to info.error,
+        )
+      } else if (info.status == DownloadStatus.DOWNLOADING) {
+        val last = lastProgressLogAt[repoId] ?: 0L
+        if (now - last >= PROGRESS_LOG_INTERVAL_MS) {
+          lastProgressLogAt[repoId] = now
+          AppLogs.event(
+            "download.progress",
+            "repo" to repoId,
+            "progress" to percent(info.progress),
+            "downloadedBytes" to info.downloadedBytes,
+            "totalBytes" to info.totalBytes,
+          )
+        }
+      }
+    }
+  }
+
+  private fun percent(value: Float): String = String.format(Locale.ROOT, "%.2f", value)
 
   private fun statusOf(info: WorkInfo, reported: String?): DownloadStatus = when (info.state) {
     WorkInfo.State.ENQUEUED -> DownloadStatus.QUEUED
@@ -232,5 +288,6 @@ class ModelDownloadManager(
 
   private companion object {
     const val POLL_ACTIVE_MS = 1_000L
+    const val PROGRESS_LOG_INTERVAL_MS = 1_000L
   }
 }

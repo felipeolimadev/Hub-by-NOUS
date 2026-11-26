@@ -27,6 +27,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.nous.hub.data.NousGraph
+import com.nous.hub.data.log.AppLogs
 import com.nous.hub.ui.components.BottomNavDestination
 import com.nous.hub.ui.components.BrandHeader
 import com.nous.hub.ui.components.MobileBottomNav
@@ -38,6 +39,7 @@ import com.nous.hub.ui.overlay.NousToast
 import com.nous.hub.ui.overlay.OverlayViewModel
 import com.nous.hub.ui.screens.hub.HubScreen
 import com.nous.hub.ui.screens.hub.HubViewModel
+import com.nous.hub.ui.screens.logs.LogViewerScreen
 import com.nous.hub.ui.screens.hub.weather.AndroidLocationPermissionGateway
 import com.nous.hub.ui.screens.hub.weather.WeatherViewModel
 import com.nous.hub.ui.screens.hub.weather.findActivity
@@ -72,6 +74,11 @@ import com.nous.hub.ui.screens.settings.SettingsScreen
 @Composable
 fun MainNavigation(injectedWeatherViewModel: WeatherViewModel? = null) {
   val backStack = rememberNavBackStack(HubKey)
+
+  // Screen transitions are operational metadata: the key name only, never user content.
+  LaunchedEffect(backStack.lastOrNull()) {
+    AppLogs.event("nav.screen", "screen" to screenName(backStack.lastOrNull()))
+  }
 
   // Activity-scoped ViewModels: the prototype keeps all hub state in the App
   // component, so switching bottom-nav tabs must not reset the player,
@@ -174,6 +181,11 @@ fun MainNavigation(injectedWeatherViewModel: WeatherViewModel? = null) {
         modifier = Modifier.statusBarsPadding(),
         onOpenNotifications = { overlayViewModel.openModal(HubModal.NOTIFICATIONS) },
         onOpenProfile = { overlayViewModel.openModal(HubModal.PROFILE) },
+        onOpenAppLog = {
+          AppLogs.event("nav.open", "target" to "log-viewer")
+          // Push, so system back returns the user exactly where they were.
+          backStack.add(LogViewerKey)
+        },
       )
       Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
         NavDisplay(
@@ -244,6 +256,9 @@ fun MainNavigation(injectedWeatherViewModel: WeatherViewModel? = null) {
                   },
                 )
               }
+              entry<LogViewerKey> {
+                LogViewerScreen(onBack = { backStack.removeLastOrNull() })
+              }
             },
         )
 
@@ -308,5 +323,20 @@ private fun currentContextTitle(key: NavKey?): String =
     ChatKey -> "Chat"
     SearchKey -> "Search"
     SettingsKey -> "Settings"
+    LogViewerKey -> "App log"
     else -> "The daily overview"
+  }
+
+/** Stable, PII-free screen identifier for the app log. */
+private fun screenName(key: NavKey?): String =
+  when (key) {
+    HubKey -> "hub"
+    ServicesKey -> "services"
+    ChatKey -> "chat"
+    SearchKey -> "search"
+    SettingsKey -> "settings"
+    is ModelHubKey -> "model-hub"
+    LogViewerKey -> "log-viewer"
+    null -> "none"
+    else -> key::class.simpleName ?: "unknown"
   }

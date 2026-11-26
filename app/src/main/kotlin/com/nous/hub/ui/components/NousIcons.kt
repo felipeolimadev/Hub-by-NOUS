@@ -130,6 +130,11 @@ object NousIcons {
   // "logout" — calendar modal "Leave demo room"
   private const val LOGOUT_PATH = "M9 4 H4 V20 H9 M14 8 L18 12 L14 16 M9 12 H21"
 
+  // "log" — a document sheet with text lines (app log viewer)
+  private const val LOG_PATH =
+    "M7 3 h7 l4 4 v14 a1 1 0 0 1 -1 1 h-10 a1 1 0 0 1 -1 -1 v-17 a1 1 0 0 1 1 -1 z " +
+      "M14 3 v4 h4 M9 12 h6 M9 16 h6"
+
   val Hub: ImageVector by lazy { buildNousIcon("nous_hub", HUB_PATH) }
   val Services: ImageVector by lazy { buildNousIcon("nous_services", SERVICES_PATH) }
   val Search: ImageVector by lazy { buildNousIcon("nous_search", SEARCH_PATH) }
@@ -160,6 +165,7 @@ object NousIcons {
   val Repeat: ImageVector by lazy { buildNousIcon("nous_repeat", REPEAT_PATH) }
   val Plus: ImageVector by lazy { buildNousIcon("nous_plus", PLUS_PATH) }
   val Logout: ImageVector by lazy { buildNousIcon("nous_logout", LOGOUT_PATH) }
+  val Log: ImageVector by lazy { buildNousIcon("nous_log", LOG_PATH) }
 
   private fun buildNousIcon(name: String, pathData: String): ImageVector =
     ImageVector.Builder(
