@@ -13,7 +13,9 @@ App Android **nativo**, port fiel de um protótipo web completo feito em Figma M
 - **Dados**: 100% mock in-memory (sem backend, sem Room, sem Firebase). O protótipo é um mock estático — fidelidade é o critério de aceite.
 - **Modelos de IA**: **não** vão no APK e **não** usam Play Asset Delivery. São baixados do Hugging Face em runtime para armazenamento privado do app, pelo Model Hub (ver §12).
 
-## 2. Fonte da verdade do design (READ-ONLY)
+## 2. Referência histórica do layout do produto (READ-ONLY)
+
+O protótipo continua sendo referência de layout e comportamento; componentes e tokens compartilhados devem seguir a política remota NOUS abaixo. A biblioteca atual exige minSdk 31; não altere o minSdk 29 sem aprovação do proprietário. Se incompatível, bloqueie a migração/build e solicite decisão explícita.
 
 `design\figma\Design-NOUS-Android-Hub\` — protótipo React 19 + Vite + Tailwind 4:
 
@@ -200,3 +202,16 @@ Regras que **não** podem ser afrouxadas:
 | `data/modelhub/ModelDownloadManager.kt` | WorkManager único por repo, progresso, retry, conclusão |
 | `data/modelhub/LocalModelLibraryRepository.kt` | biblioteca persistida por engine (nunca apaga ao trocar engine) |
 | `data/ai/LocalInferenceRepository.kt` | resolução do diretório + erros explícitos, sem PAD |
+
+## NOUS Design System — Remote Dependency and Mandatory Pre-Build Synchronization
+
+This owner-authorized policy supersedes conflicting legacy design-system dependency and build instructions in this file. Preserve product-specific behavior, approved layouts, signing and existing build-host requirements.
+
+- Canonical source: https://github.com/felipeolimadev/Design-System-NOUS (main). Read its DESIGN, COMPONENTS, INTEGRATION, COMPONENT-CONTRIBUTION and CONSUMER-AGENTS documentation before UI work.
+- The only authorized compiled shared Design System dependency is `com.felipeserver.nous:designsystem` from the private Maven registry `https://maven.pkg.github.com/felipeolimadev/Design-System-NOUS`. Pin an exact published version in the version catalog or equivalent. Never use a local checkout, composite build, includeBuild substitution, mavenLocal, vendored sources, local AAR/JAR or dynamic version for this artifact.
+- Before EVERY APK-producing build (debug, release, flavors, test APKs, Android Studio, CLI, VM and CI), authenticate to GitHub, check the current upstream main SHA and its successful publication workflow, inspect authenticated Maven metadata, select the published artifact corresponding to that SHA (development versions use base-dev.run.attempt), update the pinned version BEFORE Gradle configuration, and build with --refresh-dependencies. Verify the resolved version. Do not select versions lexicographically or assume publication succeeded. Stable release builds require the approved stable version and an explicit release-policy decision if it differs from main.
+- If publication is pending, retry with a bounded timeout; if failed, investigate and correct when authorized. If the package or credentials are unavailable, block the APK build with a clear diagnostic. No offline or stale-cache fallback. Do not report a successful build without evidence.
+- Use global Gradle properties gpr.user/gpr.key or GITHUB_ACTOR/GITHUB_TOKEN with authorized package and repository read access. Never commit or print secrets. Verify cross-repository CI permissions; use an authorized classic PAT with read:packages where needed.
+- On the next implementation/build task, audit and migrate existing Gradle wiring, implement a reusable pre-build synchronization script and fail-closed Gradle/CI guard, and test success and failure paths. Preserve existing VM build and signing rules; synchronize and commit the exact dependency pin before transferring the intended SHA to the build host. Do not claim enforcement is implemented until verified.
+- Use shared public components and tokens; keep app-specific logic local. For missing reusable components, delegate to the central Design System repository, follow contribution and visual approval rules, test, push approved changes to main, verify publication, then synchronize the consumer. Never fork shared UI locally.
+- Report the resolved package version, upstream SHA, build/test evidence and blockers. Apply this policy to all agents and subagents.
