@@ -9,12 +9,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   preflight:
-    uses: felipeolimadev/NOUS-Build-Infrastructure/.github/workflows/preflight.yml@5ad7f870d023ac2eca13feaaa70a3ab0e61f95e9
+    uses: felipeolimadev/NOUS-Build-Infrastructure/.github/workflows/preflight.yml@53e2fed9737a9c05582d790aa34f143c68531620
   build:
     needs: preflight
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Require remote Design System migration and portable native build
@@ -24,19 +24,36 @@ jobs:
           test -f tools/sync_design_system.py && test -f tools/nous_check.py && test -f gradle/nous-design-system.lock.json || { echo "::error::NOUS remote Design System migration is incomplete. Finish the migration before publishing APKs."; exit 1; }
           grep -q "com.felipeserver.nous:designsystem" app/build.gradle.kts || { echo "::error::Missing remote Design System dependency"; exit 1; }
           if grep -q "prebuilt/windows-x86_64" app/build.gradle.kts; then echo "::error::Native runtime staging is Windows-specific; complete Linux host support before CI"; exit 1; fi
+      - name: Use preinstalled ARM64 JDK and shared build lock
+        if: ${{ runner.environment == 'self-hosted' }}
+        shell: bash
+        env:
+          NOUS_JAVA_VERSION: "21"
+        run: |
+          set -euo pipefail
+          case "$NOUS_JAVA_VERSION" in 17|21) ;; *) echo "Unsupported local JDK"; exit 1;; esac
+          jdk="/usr/lib/jvm/java-$NOUS_JAVA_VERSION-openjdk-arm64"
+          test -x "$jdk/bin/java"
+          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
+          echo "NOUS_BUILD_LOCK=/var/lib/nous-runner/build.lock" >> "$GITHUB_ENV"
+          "$jdk/bin/java" -version
       - uses: actions/setup-java@v4
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v3
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           packages: platform-tools
       - name: Optional native SDK cache
-        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true'
+        if: ${{ (vars.NOUS_CACHE_ANDROID_NATIVE == 'true') && runner.environment != 'self-hosted' }}
         uses: actions/cache@v4
         with:
           path: |
@@ -51,7 +68,7 @@ jobs:
           if ! test -f "$ANDROID_HOME/ndk/27.2.12479018/source.properties"; then sdkmanager "ndk;27.2.12479018"; fi
           if ! test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"; then sdkmanager "cmake;3.22.1"; fi
       - name: Retrieve private package credentials from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
@@ -70,7 +87,7 @@ jobs:
           fi
           python3 tools/nous_check.py . --consumer
       - name: Retrieve NOUS signing secrets from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
@@ -88,7 +105,7 @@ jobs:
           echo "NOUS_SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/nous-signing/key.p12" >> "$GITHUB_ENV"
           echo "NOUS_SIGNING_KEYSTORE_BASE64=" >> "$GITHUB_ENV"
       - name: Build and validate
-        run: bash gradlew --profile :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
+        run: flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --profile :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
       - name: Prepare APK
         shell: bash
         run: |
