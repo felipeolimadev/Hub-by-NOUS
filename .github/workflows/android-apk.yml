@@ -34,7 +34,8 @@ jobs:
         run: |
           set -euo pipefail
           if ! test -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"; then sdkmanager "platforms;android-37" || sdkmanager "platforms;android-37.0"; fi
-          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          if ! test -f "$ANDROID_HOME/ndk/27.2.12479018/source.properties"; then sdkmanager "ndk;27.2.12479018"; fi
+          if ! test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"; then sdkmanager "cmake;3.22.1"; fi
       - name: Retrieve private package credentials from Bitwarden
         uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
         with:
@@ -73,7 +74,7 @@ jobs:
           echo "NOUS_SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/nous-signing/key.p12" >> "$GITHUB_ENV"
           echo "NOUS_SIGNING_KEYSTORE_BASE64=" >> "$GITHUB_ENV"
       - name: Build and validate
-        run: bash gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --refresh-dependencies --stacktrace
+        run: bash gradlew --profile :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
       - name: Prepare APK
         shell: bash
         run: |
@@ -113,3 +114,12 @@ jobs:
             app/build/reports/
             app/build/test-results/
           if-no-files-found: ignore
+
+      - name: Upload Gradle performance profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-profile-${{ github.run_attempt }}
+          path: build/reports/profile/
+          if-no-files-found: ignore
+          retention-days: 7
