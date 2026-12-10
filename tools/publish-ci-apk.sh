@@ -15,12 +15,14 @@ test -n "$apksigner"
 "$apksigner" verify --verbose --print-certs "$out/$app.apk" > "$out/signing.txt"
 (cd "$out" && sha256sum "$app.apk" > SHA256SUMS.txt)
 export RELEASE_SHA="$sha" RELEASE_APP="$app" RELEASE_OUT="$out"
+export NOUS_VALIDATION_PROFILE="${NOUS_VALIDATION_PROFILE:-validated}"
 python3 - <<'PY'
 import json, os, pathlib
 out = pathlib.Path(os.environ["RELEASE_OUT"])
 lock = pathlib.Path("gradle/nous-design-system.lock.json")
-info = {"app": os.environ["RELEASE_APP"], "commit": os.environ["RELEASE_SHA"], "run_id": os.environ["GITHUB_RUN_ID"], "run_number": os.environ["GITHUB_RUN_NUMBER"], "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"], "design_system": json.loads(lock.read_text()) if lock.is_file() else None, "variant": "debug", "validation": "configured CI gates passed"}
+info = {"app": os.environ["RELEASE_APP"], "commit": os.environ["RELEASE_SHA"], "run_id": os.environ["GITHUB_RUN_ID"], "run_number": os.environ["GITHUB_RUN_NUMBER"], "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"], "design_system": json.loads(lock.read_text()) if lock.is_file() else None, "variant": "debug", "validation": "APK signature verified; unit tests and lint pending or not run" if os.environ["NOUS_VALIDATION_PROFILE"] == "fast" else "configured CI gates passed", "profile": os.environ["NOUS_VALIDATION_PROFILE"]}
 (out / "build-info.json").write_text(json.dumps(info, indent=2) + "\n")
 PY
-printf "Automated debug prerelease; configured build, unit tests and lint passed.\n\nSource: %s\n\nWorkflow: %s/%s/actions/runs/%s\n\nSee build-info.json, signing.txt and SHA256SUMS.txt. Not a stable or device-approved release.\n" "$sha" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$out/notes.md"
+if [[ "$NOUS_VALIDATION_PROFILE" == fast ]]; then validation="APK built and signature verified; unit tests and lint pending or not run"; else validation="configured build, unit tests and lint passed"; fi
+printf "Automated debug prerelease; %s.\n\nSource: %s\n\nWorkflow: %s/%s/actions/runs/%s\n\nSee build-info.json, signing.txt and SHA256SUMS.txt. Not a stable or device-approved release.\n" "$validation" "$sha" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$out/notes.md"
 gh release create "$tag" "$out/$app.apk" "$out/SHA256SUMS.txt" "$out/build-info.json" "$out/signing.txt" --repo "$GITHUB_REPOSITORY" --target "$sha" --prerelease --latest=false --title "$app — Build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" --notes-file "$out/notes.md"

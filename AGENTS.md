@@ -223,3 +223,7 @@ When configuring Android CI, upload each distributable APK as a single raw `.apk
 ## Automated private APK prereleases
 
 Use `.github/workflows/android-apk.yml` to publish verified debug APKs to unique private `ci-<run>-<attempt>` prereleases after compilation, unit tests and lint. Preserve signing and the mandatory remote Design System policy. Never publish public/stable releases or mark CI builds latest. The workflow is deliberately manual until the existing remote Design System migration and Linux native build support are completed; its preflight must fail closed on missing prerequisites. After validating the migrated build, enable the main push trigger. The canonical library now declares minSdk 29 in source, but verify the published AAR and migrate before relying on it. Do not change the app's minSdk or replace its signing key to make CI pass. This supersedes only the earlier prohibition on private CI Releases.
+
+## Manual CI and FAST delivery (current policy)
+
+Only Design-System-NOUS runs automatic commit-triggered Actions. NOUS Hub builds are manual only. FAST publishes the verified APK before tests and lint; validated builds retain pre-publication tests. Do not remove the remote Design System/native Linux migration gate. Record validation against the exact APK digest and source only after success.

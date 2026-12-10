@@ -1,15 +1,21 @@
 name: Android APK and private prerelease
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: FAST publishes verified APK before tests; validated tests first
+        type: choice
+        options: [fast, validated]
+        default: fast
 permissions:
   contents: write
   packages: read
 concurrency:
   group: nous-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   preflight:
-    uses: felipeolimadev/NOUS-Build-Infrastructure/.github/workflows/preflight.yml@53e2fed9737a9c05582d790aa34f143c68531620
+    uses: felipeolimadev/NOUS-Build-Infrastructure/.github/workflows/preflight.yml@ad476e0bce64533ffe43258d178f9ea872ea5556
   build:
     needs: preflight
     if: github.ref == 'refs/heads/main'
@@ -104,8 +110,15 @@ jobs:
           python3 tools/nous_signing.py prepare "$RUNNER_TEMP/nous-signing"
           echo "NOUS_SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/nous-signing/key.p12" >> "$GITHUB_ENV"
           echo "NOUS_SIGNING_KEYSTORE_BASE64=" >> "$GITHUB_ENV"
-      - name: Build and validate
-        run: flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --profile :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - name: Build APK (validated profile also tests first)
+        env:
+          NOUS_PROFILE: ${{ inputs.profile }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tasks=(:app:assembleDebug)
+          if [[ "$NOUS_PROFILE" == validated ]]; then tasks+=(:app:testDebugUnitTest :app:lintDebug); fi
+          flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --profile --build-cache --no-configuration-cache "${tasks[@]}" --stacktrace
       - name: Prepare APK
         shell: bash
         run: |
@@ -120,12 +133,6 @@ jobs:
           set -euo pipefail
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
           python3 tools/nous_signing.py verify "$RUNNER_TEMP/NOUS-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk" "$apksigner"
-      - name: Remove temporary signing material
-        if: always()
-        shell: bash
-        run: |
-          rm -rf -- "$RUNNER_TEMP/nous-signing"
-          for name in NOUS_SIGNING_KEYSTORE_BASE64 NOUS_SIGNING_STORE_PASSWORD NOUS_SIGNING_KEY_PASSWORD NOUS_SIGNING_KEYSTORE_PATH NOUS_PACKAGES_TOKEN; do echo "$name=" >> "$GITHUB_ENV"; done
       - uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/NOUS-debug-${{ github.run_number }}-${{ github.run_attempt }}.apk
@@ -135,8 +142,37 @@ jobs:
       - name: Publish verified APK prerelease
         env:
           GH_TOKEN: ${{ github.token }}
+          NOUS_VALIDATION_PROFILE: ${{ inputs.profile }}
         shell: bash
         run: bash tools/publish-ci-apk.sh NOUS "$RUNNER_TEMP/NOUS-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk"
+      - name: Run unit tests and lint after FAST publication
+        if: inputs.profile == 'fast'
+        shell: bash
+        run: |
+          set -euo pipefail
+          flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --profile --build-cache --no-configuration-cache :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - name: Record validation for the exact FAST APK
+        if: inputs.profile == 'fast'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="ci-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          apk="$RUNNER_TEMP/NOUS-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk"
+          digest="$(sha256sum "$apk" | cut -d' ' -f1)"
+          out="$(mktemp -d "$RUNNER_TEMP/nous-validation.XXXXXX")"
+          trap 'rm -rf -- "$out"' EXIT
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir "$out"
+          [[ "$(cut -d' ' -f1 "$out/SHA256SUMS.txt")" == "$digest" ]]
+          jq -n --arg sha "$(git rev-parse HEAD)" --arg digest "$digest" --arg run "$GITHUB_RUN_ID" '{source_sha:$sha,apk_sha256:$digest,run_id:$run,unit_tests:"passed",lint:"passed",device_tests:"not run"}' > "$out/validation.json"
+          gh release upload "$tag" "$out/validation.json" --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/nous-signing"
+          for name in NOUS_SIGNING_KEYSTORE_BASE64 NOUS_SIGNING_STORE_PASSWORD NOUS_SIGNING_KEY_PASSWORD NOUS_SIGNING_KEYSTORE_PATH NOUS_PACKAGES_TOKEN; do echo "$name=" >> "$GITHUB_ENV"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
