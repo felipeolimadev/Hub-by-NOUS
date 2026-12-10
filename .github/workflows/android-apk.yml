@@ -12,10 +12,10 @@ permissions:
   packages: read
 concurrency:
   group: nous-android-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   preflight:
-    uses: felipeolimadev/NOUS-Build-Infrastructure/.github/workflows/preflight.yml@ad476e0bce64533ffe43258d178f9ea872ea5556
+    uses: felipeolimadev/NOUS-Build-Infrastructure/.github/workflows/preflight.yml@ede2012b2e7836e436c69db0356aa21d0b44de19
   build:
     needs: preflight
     if: github.ref == 'refs/heads/main'
