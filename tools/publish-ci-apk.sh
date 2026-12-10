@@ -6,7 +6,7 @@ apk="${2:?APK required}"
 [[ "$(gh repo view "$GITHUB_REPOSITORY" --json isPrivate --jq .isPrivate)" == true ]] || { echo "::error::Refusing CI release in a non-private repository"; exit 1; }
 test -s "$apk"
 sha="$(git rev-parse HEAD)"
-tag="ci-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+tag="main"
 out="$(mktemp -d "$RUNNER_TEMP/nous-release.XXXXXX")"
 trap 'rm -rf -- "$out"' EXIT
 cp -- "$apk" "$out/$app.apk"
@@ -43,10 +43,42 @@ cert = sorted({re.sub(r"[: ]", "", d).lower() for d in digests})
 assert counts and set(counts) == {"1"} and cert == ["ef38920d1edc0ac610bc25a12f5acda280dcf36fcc94f7255268f8ab1283f587"], "Unexpected unified signing certificate"
 apk = out / (app+".apk")
 with apk.open("rb") as f: digest = hashlib.file_digest(f, "sha256").hexdigest()
-data = dict(schemaVersion=1, appName=app, packageName=pkg, versionCode=int(code), versionName=name, minSdk=int(sdk[1]), apkName=apk.name, sha256=digest, signingSha256=cert[0], channel="ci")
+data = dict(schemaVersion=1, appName=app, packageName=pkg, versionCode=int(code), versionName=name, minSdk=int(sdk[1]), apkName=apk.name, sha256=digest, signingSha256=cert[0], channel="main")
 (out / "update.json").write_text(json.dumps(data, indent=2)+"\n")
 PY
 printf "Automated debug prerelease; %s.\n\nSource: %s\n\nWorkflow: %s/%s/actions/runs/%s\n\nSee build-info.json, signing.txt and SHA256SUMS.txt. Not a stable or device-approved release.\n" "$validation" "$sha" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$out/notes.md"
-gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$sha" --draft --prerelease --latest=false --title "$app — Build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" --notes-file "$out/notes.md"
-gh release upload "$tag" "$out/$app.apk" "$out/SHA256SUMS.txt" "$out/build-info.json" "$out/signing.txt" "$out/update.json" --repo "$GITHUB_REPOSITORY"
-gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+# Rolling channel: only verified APKs with monotonic version codes may replace it.
+title="$app — main · Build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets,isDraft > "$out/existing.json" 2>/dev/null; then
+  mkdir -p "$out/previous"
+  if jq -e '.assets | any(.name=="update.json")' "$out/existing.json" >/dev/null; then
+    gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern update.json --dir "$out/previous"
+    decision="$(python3 - "$out/previous/update.json" "$out/update.json" <<'PY'
+import json,sys
+old,new = (json.load(open(p)) for p in sys.argv[1:])
+assert old["packageName"] == new["packageName"] and old["signingSha256"] == new["signingSha256"]
+if old["versionCode"] == new["versionCode"]:
+    assert old["sha256"] == new["sha256"], "Same version, different APK"
+print("stale" if old["versionCode"] > new["versionCode"] else "publish")
+PY
+)"
+    if [[ "$decision" == stale ]]; then echo "Newer channel APK already published"; exit 0; fi
+  else
+    jq -e '.isDraft' "$out/existing.json" >/dev/null
+  fi
+  if jq -e '.assets | any(.name=="validation.json")' "$out/existing.json" >/dev/null; then
+    gh release delete-asset "$tag" validation.json --repo "$GITHUB_REPOSITORY" --yes
+  fi
+else
+  if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > "$out/tag.json" 2>/dev/null; then
+    [[ "$(jq -r .object.sha "$out/tag.json")" == "$sha" ]]
+  else
+    gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
+  fi
+  gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --latest=false --title "$title" --notes-file "$out/notes.md"
+fi
+gh release upload "$tag" "$out/$app.apk" "$out/SHA256SUMS.txt" "$out/build-info.json" "$out/signing.txt" --repo "$GITHUB_REPOSITORY" --clobber
+gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$sha" -F force=true >/dev/null
+# Metadata is the commit marker. Readers must check APK digest; concurrent reads fail closed.
+gh release upload "$tag" "$out/update.json" --repo "$GITHUB_REPOSITORY" --clobber
+gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "$title" --notes-file "$out/notes.md" --draft=false --prerelease --latest=false

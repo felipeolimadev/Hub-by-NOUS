@@ -89,7 +89,7 @@ jobs:
           if ! git diff --quiet -- gradle/nous-design-system.lock.json; then
             git add gradle/nous-design-system.lock.json
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Sync published NOUS Design System'
-            git push origin HEAD:main
+            git push origin HEAD:refs/heads/main
           fi
           python3 tools/nous_check.py . --consumer
       - name: Retrieve NOUS signing secrets from Bitwarden
@@ -158,13 +158,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="ci-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          tag="main"
           apk="$RUNNER_TEMP/Hub.apk"
           digest="$(sha256sum "$apk" | cut -d' ' -f1)"
           out="$(mktemp -d "$RUNNER_TEMP/nous-validation.XXXXXX")"
           trap 'rm -rf -- "$out"' EXIT
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir "$out"
-          [[ "$(cut -d' ' -f1 "$out/SHA256SUMS.txt")" == "$digest" ]]
+          if [[ "$(cut -d' ' -f1 "$out/SHA256SUMS.txt")" != "$digest" ]]; then echo "A newer build replaced this channel"; exit 0; fi
           jq -n --arg sha "$(git rev-parse HEAD)" --arg digest "$digest" --arg run "$GITHUB_RUN_ID" '{source_sha:$sha,apk_sha256:$digest,run_id:$run,unit_tests:"passed",lint:"passed",device_tests:"not run"}' > "$out/validation.json"
           gh release upload "$tag" "$out/validation.json" --repo "$GITHUB_REPOSITORY" --clobber
       - name: Remove temporary signing material
