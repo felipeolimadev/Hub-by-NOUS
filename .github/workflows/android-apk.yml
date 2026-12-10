@@ -35,10 +35,14 @@ jobs:
           set -euo pipefail
           if ! test -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"; then sdkmanager "platforms;android-37" || sdkmanager "platforms;android-37.0"; fi
           sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Retrieve private package credentials from Bitwarden
+        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        with:
+          access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
+          secrets: |
+            9300ad15-148f-474f-8c30-b51c00d62616 > NOUS_PACKAGES_USER
+            4807a9ae-8fec-4657-a718-b51c00d67c13 > NOUS_PACKAGES_TOKEN
       - name: Synchronize exact published dependency
-        env:
-          NOUS_PACKAGES_USER: ${{ secrets.NOUS_PACKAGES_USER || github.actor }}
-          NOUS_PACKAGES_TOKEN: ${{ secrets.NOUS_PACKAGES_TOKEN || github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -50,12 +54,25 @@ jobs:
             git push origin HEAD:main
           fi
           python3 tools/nous_check.py . --consumer
+      - name: Retrieve NOUS signing secrets from Bitwarden
+        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        with:
+          access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
+          secrets: |
+            7cf9150f-a199-46b0-a602-b51c00d50740 > NOUS_SIGNING_KEYSTORE_BASE64
+            264d5538-e35a-4f86-83db-b51c00d530e9 > NOUS_SIGNING_STORE_PASSWORD
+            6166bf5c-3e93-4597-8e9e-b51c00d553db > NOUS_SIGNING_KEY_ALIAS
+            f6a91f67-e8d2-42a2-a4db-b51c00d581cc > NOUS_SIGNING_KEY_PASSWORD
+            6fe0977c-29d7-4b51-a3db-b51c00d5b7fa > NOUS_SIGNING_SHA256
+            98af6278-4b21-4368-8cf3-b51c00d5caf4 > NOUS_SIGNING_SHA1
+      - name: Prepare and verify unified signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/nous_signing.py prepare "$RUNNER_TEMP/nous-signing"
+          echo "NOUS_SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/nous-signing/key.p12" >> "$GITHUB_ENV"
+          echo "NOUS_SIGNING_KEYSTORE_BASE64=" >> "$GITHUB_ENV"
       - name: Build and validate
-        env:
-          GITHUB_ACTOR: ${{ secrets.NOUS_PACKAGES_USER || github.actor }}
-          GITHUB_TOKEN: ${{ secrets.NOUS_PACKAGES_TOKEN || github.token }}
-          NOUS_PACKAGES_USER: ${{ secrets.NOUS_PACKAGES_USER || github.actor }}
-          NOUS_PACKAGES_TOKEN: ${{ secrets.NOUS_PACKAGES_TOKEN || github.token }}
         run: bash gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --refresh-dependencies --stacktrace
       - name: Prepare APK
         shell: bash
@@ -65,6 +82,18 @@ jobs:
           apks=(app/build/outputs/apk/debug/*.apk)
           (( ${#apks[@]} == 1 ))
           cp -- "${apks[0]}" "$RUNNER_TEMP/NOUS-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk"
+      - name: Verify final APK certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          python3 tools/nous_signing.py verify "$RUNNER_TEMP/NOUS-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk" "$apksigner"
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/nous-signing"
+          for name in NOUS_SIGNING_KEYSTORE_BASE64 NOUS_SIGNING_STORE_PASSWORD NOUS_SIGNING_KEY_PASSWORD NOUS_SIGNING_KEYSTORE_PATH NOUS_PACKAGES_TOKEN; do echo "$name=" >> "$GITHUB_ENV"; done
       - uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/NOUS-debug-${{ github.run_number }}-${{ github.run_attempt }}.apk

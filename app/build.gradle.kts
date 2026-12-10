@@ -204,3 +204,26 @@ dependencies {
   // and registers the NeuroPilot plugin EP from app/src/main/jniLibs/arm64-v8a.
   implementation(libs.onnxruntime.android)
 }
+
+val nousSigningPath = providers.environmentVariable("NOUS_SIGNING_KEYSTORE_PATH").orNull
+val nousSigningStorePassword = providers.environmentVariable("NOUS_SIGNING_STORE_PASSWORD").orNull
+val nousSigningAlias = providers.environmentVariable("NOUS_SIGNING_KEY_ALIAS").orNull
+val nousSigningKeyPassword = providers.environmentVariable("NOUS_SIGNING_KEY_PASSWORD").orNull
+val nousSigningValues = listOf(nousSigningPath, nousSigningStorePassword, nousSigningAlias, nousSigningKeyPassword)
+val nousSigningEnabled = nousSigningValues.all { !it.isNullOrBlank() }
+val nousSigningRequired = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true" || gradle.startParameter.taskNames.any { it.substringAfterLast(':').let { name -> name.startsWith("assemble") || name.startsWith("bundle") || name.startsWith("install") || name.startsWith("package") || name == "build" } }
+require(!nousSigningRequired || nousSigningEnabled) { "NOUS unified signing credentials required for APK builds" }
+require(!nousSigningEnabled || file(requireNotNull(nousSigningPath)).isFile) { "NOUS signing keystore missing" }
+if (nousSigningEnabled) {
+    android {
+        signingConfigs.create("nousUnified") {
+            storeFile = file(requireNotNull(nousSigningPath))
+            storeType = "PKCS12"
+            storePassword = nousSigningStorePassword
+            keyAlias = nousSigningAlias
+            keyPassword = nousSigningKeyPassword
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("nousUnified")
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("nousUnified")
+    }
+}
