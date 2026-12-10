@@ -1,0 +1,86 @@
+name: Android APK and private prerelease
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  packages: read
+concurrency:
+  group: nous-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require remote Design System migration and portable native build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f tools/sync_design_system.py && test -f tools/nous_check.py && test -f gradle/nous-design-system.lock.json || { echo "::error::NOUS remote Design System migration is incomplete. Finish the migration before publishing APKs."; exit 1; }
+          grep -q "com.felipeserver.nous:designsystem" app/build.gradle.kts || { echo "::error::Missing remote Design System dependency"; exit 1; }
+          if grep -q "prebuilt/windows-x86_64" app/build.gradle.kts; then echo "::error::Native runtime staging is Windows-specific; complete Linux host support before CI"; exit 1; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK and native tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! test -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"; then sdkmanager "platforms;android-37" || sdkmanager "platforms;android-37.0"; fi
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Synchronize exact published dependency
+        env:
+          NOUS_PACKAGES_USER: ${{ secrets.NOUS_PACKAGES_USER || github.actor }}
+          NOUS_PACKAGES_TOKEN: ${{ secrets.NOUS_PACKAGES_TOKEN || github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          python3 tools/sync_design_system.py --write --wait-seconds 600
+          if ! git diff --quiet -- gradle/nous-design-system.lock.json; then
+            git add gradle/nous-design-system.lock.json
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Sync published NOUS Design System'
+            git push origin HEAD:main
+          fi
+          python3 tools/nous_check.py . --consumer
+      - name: Build and validate
+        env:
+          GITHUB_ACTOR: ${{ secrets.NOUS_PACKAGES_USER || github.actor }}
+          GITHUB_TOKEN: ${{ secrets.NOUS_PACKAGES_TOKEN || github.token }}
+          NOUS_PACKAGES_USER: ${{ secrets.NOUS_PACKAGES_USER || github.actor }}
+          NOUS_PACKAGES_TOKEN: ${{ secrets.NOUS_PACKAGES_TOKEN || github.token }}
+        run: bash gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --no-daemon --refresh-dependencies --stacktrace
+      - name: Prepare APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/debug/*.apk)
+          (( ${#apks[@]} == 1 ))
+          cp -- "${apks[0]}" "$RUNNER_TEMP/NOUS-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/NOUS-debug-${{ github.run_number }}-${{ github.run_attempt }}.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish verified APK prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: bash tools/publish-ci-apk.sh NOUS "$RUNNER_TEMP/NOUS-debug-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nous-validation-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore

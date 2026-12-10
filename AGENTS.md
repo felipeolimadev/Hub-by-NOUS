@@ -219,3 +219,7 @@ This owner-authorized policy supersedes conflicting legacy design-system depende
 ## GitHub Actions APK artifacts
 
 When configuring Android CI, upload each distributable APK as a single raw `.apk` using `actions/upload-artifact@v7` with `archive: false`. Include run number and attempt in its filename. Fail on missing or ambiguous outputs. Keep reports and provenance as separate archived artifacts. Preserve signing, validation and applicable NOUS remote dependency rules. Do not create public releases to deliver CI APKs.
+
+## Automated private APK prereleases
+
+Use `.github/workflows/android-apk.yml` to publish verified debug APKs to unique private `ci-<run>-<attempt>` prereleases after compilation, unit tests and lint. Preserve signing and the mandatory remote Design System policy. Never publish public/stable releases or mark CI builds latest. The workflow is deliberately manual until the existing remote Design System migration and Linux native build support are completed; its preflight must fail closed on missing prerequisites. After validating the migrated build, enable the main push trigger. The canonical library now declares minSdk 29 in source, but verify the published AAR and migrate before relying on it. Do not change the app's minSdk or replace its signing key to make CI pass. This supersedes only the earlier prohibition on private CI Releases.
