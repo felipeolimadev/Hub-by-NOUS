@@ -65,6 +65,15 @@ val mnnSdkRoot = providers.gradleProperty("androidSdkRoot")
     localProperties.getProperty("sdk.dir") ?: error("Set androidSdkRoot or ANDROID_SDK_ROOT to stage libc++_shared.so")
   })
 
+val nousCi = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
+val nousRun = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull()
+val nousAttempt = providers.environmentVariable("GITHUB_RUN_ATTEMPT").orNull?.toLongOrNull()
+val nousCode = if (nousCi) {
+    require(nousRun != null && nousRun in 1L..2_099_999L && nousAttempt != null && nousAttempt in 1L..999L)
+    (requireNotNull(nousRun) * 1000 + requireNotNull(nousAttempt)).toInt()
+} else providers.gradleProperty("nousLocalVersionCode").orNull?.toInt() ?: 1
+val nousName = if (nousCi) "1.0.0-ci.$nousRun.$nousAttempt" else "1.0"
+
 android {
   namespace = "com.nous.hub"
   compileSdk = 37
@@ -72,8 +81,8 @@ android {
     applicationId = "com.nous.hub"
     minSdk = 29
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = nousCode
+    versionName = nousName
     buildConfigField("boolean", "MNN_OPENCL_PACKAGED", mnnOpenClPackaged.toString())
     buildConfigField("boolean", "MNN_WARM_UP_ENABLED", mnnWarmUpEnabled.toString())
     buildConfigField("boolean", "MNN_GPU_PROFILE_RUNTIME", mnnGpuProfileRuntime.toString())
