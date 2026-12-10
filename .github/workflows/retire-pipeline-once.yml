@@ -1,0 +1,17 @@
+name: Retire owner-authorized historical pipeline branch
+on:
+  push:
+    branches: ['ci/nous-build-pipeline-v2']
+    paths: ['.github/workflows/retire-pipeline-once.yml']
+permissions:
+  contents: write
+jobs:
+  retire:
+    if: github.repository == 'felipeolimadev/Hub-by-NOUS' && github.ref == 'refs/heads/ci/nous-build-pipeline-v2' && github.event.head_commit.message == 'Retire historical Hub pipeline branch as authorized by owner'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete only the authorized historical branch
+        run: |
+          set -euo pipefail
+          git push --force-with-lease="refs/heads/ci/nous-build-pipeline-v2:$GITHUB_SHA" origin :refs/heads/ci/nous-build-pipeline-v2
