@@ -8,7 +8,10 @@ concurrency:
   group: nous-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  preflight:
+    uses: felipeolimadev/NOUS-Build-Infrastructure/.github/workflows/preflight.yml@5ad7f870d023ac2eca13feaaa70a3ab0e61f95e9
   build:
+    needs: preflight
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -26,9 +29,20 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+      - name: Optional native SDK cache
+        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+          key: nous-native-sdk-v1-${{ runner.os }}-${{ runner.arch }}-27.2.12479018-3.22.1
       - name: Install Android SDK and native tools
         shell: bash
         run: |
