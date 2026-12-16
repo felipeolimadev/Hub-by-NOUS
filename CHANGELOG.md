@@ -14,3 +14,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [hub-governance-20261216] [main] **Melhorias:** Centraliza tarefas e torna o CI verificador de dependência imutável, com runner hosted por padrão e gate de migração preservado.
 
 - [hub-ndk-portability-20261216] [main] **Correções:** Resolve o runtime C++ do NDK pelo host de compilação, sem alterar ABI, versão do NDK ou assinatura. Validação de build Linux permanece necessária.
+
+- [hub-native-diagnostic-20261216] [main] **Melhorias:** Adiciona diagnóstico manual de compilação nativa Linux e verificação do runtime ARM64, sem gerar ou publicar APK.

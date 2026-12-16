@@ -1,0 +1,58 @@
+name: Hub native validation (no distribution)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install pinned SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! test -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"; then
+            sdkmanager "platforms;android-37" || sdkmanager "platforms;android-37.0"
+          fi
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Compile native code and stage runtime only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash gradlew --no-configuration-cache --stacktrace :app:stageNativeRuntime :app:externalNativeBuildDebug
+      - name: Verify ARM64 native binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64"
+          runtime="$ndk/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          staged="app/build/generated/nativeJniLibs/arm64-v8a/libc++_shared.so"
+          cmp "$runtime" "$staged"
+          readelf="$ndk/bin/llvm-readelf"
+          "$readelf" -h "$staged" | grep -F AArch64
+          mapfile -t outputs < <(find app/build app/.cxx -type f -name libnous_onnx.so 2>/dev/null || true)
+          test "${#outputs[@]}" -gt 0
+          for lib in "${outputs[@]}"; do
+            "$readelf" -h "$lib" | grep -F AArch64
+            "$readelf" -d "$lib" | grep -F libc++_shared.so
+            sha256sum "$lib"
+          done
+          sha256sum "$staged"
+          echo 'Native compilation and staging verified; no APK or release generated.' >> "$GITHUB_STEP_SUMMARY"
