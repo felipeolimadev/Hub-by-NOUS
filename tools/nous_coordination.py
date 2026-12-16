@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private NOUS issue registry. Python 3.9+ and authenticated gh required.
+"""Official NOUS issue registry. Python 3.9+ and authenticated gh required.
 No tokens stored, no repository changes, no builds. Cooperative reservations."""
 import argparse
 import datetime as dt
@@ -91,18 +91,32 @@ def decode(issue):
         raise ValueError("Invalid open request state")
     return r
 
-def require_private():
+def require_registry():
+    # Public Hub authorized by the owner on 2026-12-16. Visibility is no longer
+    # the trust boundary; authenticate against the canonical writable registry.
     info = api("repos/" + HUB)
-    if info.get("private") is not True:
-        raise ValueError("Coordination registry must remain private; stop")
+    if (info.get("full_name", "").casefold() != HUB.casefold()
+            or info.get("visibility") not in {"public", "private"}
+            or info.get("has_issues") is not True
+            or info.get("archived") is not False or info.get("disabled") is not False
+            or info.get("permissions", {}).get("push") is not True):
+        raise ValueError("Canonical coordination registry unavailable or not writable; stop")
+
+def require_trusted_issue(issue):
+    # All current agent records are created using the owner's authenticated
+    # account. Public contributions/comments do not grant reservation authority.
+    if ((issue.get("user") or {}).get("login", "").casefold() != OWNER.casefold()
+            or issue.get("author_association") != "OWNER"):
+        raise ValueError("Untrusted coordination record author; stop and ask owner")
 
 def records(state="open"):
-    require_private()
+    require_registry()
     pages = api(ROOT + "?state=" + state + "&labels=" + LABEL + "&per_page=100", paginate=True)
     result = []
     for page in pages:
         for issue in page:
             if "pull_request" not in issue:
+                require_trusted_issue(issue)
                 result.append((issue, decode(issue)))
     return sorted(result, key=lambda x: x[0]["number"])
 
@@ -140,10 +154,11 @@ def projection(issue, r):
             "Checkpoint": " ".join(r.get("note", "").split())[:250] or "—"}
 
 def sync_issue(number):
-    require_private()
+    require_registry()
     issue = api(ROOT + "/" + str(number))
     if LABEL not in {label["name"] for label in issue["labels"]}:
         raise ValueError("Not a coordination issue")
+    require_trusted_issue(issue)
     r = decode(issue)
     data = graphql(PROJECT_QUERY, {"owner": OWNER, "number": PROJECT, "issue": issue["node_id"]})
     project = data["user"]["projectV2"]
@@ -222,6 +237,7 @@ def head(repo, branch):
 
 def owned(number, session, kind="claim"):
     i = api(ROOT + "/" + str(number))
+    require_trusted_issue(i)
     r = decode(i)
     if i["state"] != "open" or r["kind"] != kind or r["session"] != session:
         raise ValueError("Issue is closed, wrong kind, or owned by a different session")
@@ -243,13 +259,14 @@ def make_record(a, kind):
             "updated": now(), "note": a.note, "request": getattr(a, "request", None)}
 
 def create(a, kind):
-    require_private()
+    require_registry()
     r = make_record(a, kind)
     if kind == "claim":
         if not r["paths"] and not r["resources"]:
             raise ValueError("Declare --path and/or --resource")
         if r["request"] is not None:
             q = api(ROOT + "/" + str(r["request"]))
+            require_trusted_issue(q)
             request = decode(q)
             if q["state"] != "open" or request["kind"] != "request" or (
                 request["repo"], request["branch"]) != (r["repo"], r["branch"]):
@@ -314,7 +331,7 @@ def display(a):
         raise ValueError("Overlapping claims detected")
 
 def change(a):
-    require_private()
+    require_registry()
     kind = "request" if a.command == "ack" else "claim"
     i, r = owned(a.issue, a.session, kind)
     if a.command == "update":

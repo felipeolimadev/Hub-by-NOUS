@@ -5,7 +5,7 @@ def claim(repo="Design-System-NOUS", branch="main", paths=("app/ui",), resources
     return dict(schema=1,kind="claim",repo=repo,branch=branch,base="a"*40,
         paths=list(paths),resources=list(resources),session="agent-1",task="test",status="active",updated=n.now(),note="checkpoint")
 def issue(r,number=1,state="open"):
-    return dict(number=number,state=state,body=n.body(r),html_url="https://example.invalid/issue")
+    return dict(number=number,state=state,body=n.body(r),html_url="https://example.invalid/issue", user={"login":n.OWNER},author_association="OWNER")
 class Protocol(unittest.TestCase):
     def test_prefix(self):
         self.assertTrue(n.conflicts(claim(),claim(paths=("app/ui/File.kt",))))
@@ -30,10 +30,33 @@ class Protocol(unittest.TestCase):
     def test_request_not_lock(self):
         r=claim();r.update(kind="request",status="requested")
         self.assertEqual([],n.blockers([(issue(r),r)],claim()))
-    def test_public_registry_rejected(self):
-        with patch.object(n, "api", return_value={"private": False}):
+    def registry(self, visibility="public", **overrides):
+        result = dict(full_name=n.HUB, visibility=visibility, has_issues=True,
+                      archived=False, disabled=False, permissions={"push":True})
+        result.update(overrides)
+        return result
+    def test_authorized_registry_visibility(self):
+        for visibility in ("public", "private"):
+            with patch.object(n, "api", return_value=self.registry(visibility)):
+                n.require_registry()
+    def test_registry_fail_closed(self):
+        for info in (self.registry(full_name="other/Hub-by-NOUS"),
+                     self.registry(permissions={"push":False}),
+                     self.registry(has_issues=False), self.registry(archived=True),
+                     self.registry(disabled=True), self.registry(visibility="unknown")):
+            with patch.object(n, "api", return_value=info):
+                with self.assertRaises(ValueError): n.require_registry()
+    def test_public_record_author(self):
+        r=issue(claim())
+        n.require_trusted_issue(r)
+        for association in ("NONE", "CONTRIBUTOR", "COLLABORATOR"):
             with self.assertRaises(ValueError):
-                n.require_private()
+                n.require_trusted_issue(dict(r,user={"login":"external"},author_association=association))
+    def test_external_record_rejected_in_owned(self):
+        r=issue(claim())
+        r.update(user={"login":"external"},author_association="NONE")
+        with patch.object(n,"api",return_value=r):
+            with self.assertRaises(ValueError): n.owned(1,"agent-1")
     def test_owner(self):
         with patch.object(n,"api",return_value=issue(claim())):
             with self.assertRaises(ValueError): n.owned(1,"other-agent")

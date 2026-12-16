@@ -16,3 +16,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [hub-ndk-portability-20261216] [main] **Correções:** Resolve o runtime C++ do NDK pelo host de compilação, sem alterar ABI, versão do NDK ou assinatura. Validação de build Linux permanece necessária.
 
 - [hub-native-diagnostic-20261216] [main] **Melhorias:** Adiciona diagnóstico manual de compilação nativa Linux e verificação do runtime ARM64, sem gerar ou publicar APK.
+
+- [coordination-public-20261216] [main] **Correções:** Atualiza a coordenação para aceitar a central pública autorizada, verificando repositório canônico, permissão de escrita e autoria dos registros; preserva reservas, checagens de conflitos e proteção de dados.
