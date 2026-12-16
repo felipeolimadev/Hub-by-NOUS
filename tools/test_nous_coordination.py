@@ -1,0 +1,48 @@
+import unittest
+import nous_coordination as n
+from unittest.mock import patch
+def claim(repo="Design-System-NOUS", branch="main", paths=("app/ui",), resources=()):
+    return dict(schema=1,kind="claim",repo=repo,branch=branch,base="a"*40,
+        paths=list(paths),resources=list(resources),session="agent-1",task="test",status="active",updated=n.now(),note="checkpoint")
+def issue(r,number=1,state="open"):
+    return dict(number=number,state=state,body=n.body(r),html_url="https://example.invalid/issue")
+class Protocol(unittest.TestCase):
+    def test_prefix(self):
+        self.assertTrue(n.conflicts(claim(),claim(paths=("app/ui/File.kt",))))
+        self.assertFalse(n.conflicts(claim(),claim(paths=("app/uikit",))))
+        self.assertTrue(n.conflicts(claim(paths=(".",)),claim(paths=("other",))))
+    def test_different_repo_branch(self):
+        self.assertFalse(n.conflicts(claim(),claim(branch="other")))
+        self.assertFalse(n.conflicts(claim(),claim(repo="Folio-by-NOUS")))
+    def test_shared_resource(self):
+        self.assertTrue(n.conflicts(claim(resources=("maven:ds",)),claim(repo="Folio-by-NOUS",resources=("maven:ds",))))
+    def test_paths(self):
+        for bad in ("", "/app", "app/../secret","app/*","app//ui","a\\b"):
+            with self.assertRaises(ValueError): n.path_name(bad)
+    def test_roundtrip(self):
+        r=claim(); self.assertEqual(r,n.decode(issue(r)))
+    def test_invalid_record(self):
+        with self.assertRaises(ValueError): n.decode(dict(number=1,body="bad",state="open"))
+    def test_blocked_paused_reserve(self):
+        a=claim(); a["status"]="blocked"
+        b=claim(); b["status"]="handoff"
+        self.assertEqual(2,len(n.blockers([(issue(a,1),a),(issue(b,2),b)],claim())))
+    def test_request_not_lock(self):
+        r=claim();r.update(kind="request",status="requested")
+        self.assertEqual([],n.blockers([(issue(r),r)],claim()))
+    def test_public_registry_rejected(self):
+        with patch.object(n, "api", return_value={"private": False}):
+            with self.assertRaises(ValueError):
+                n.require_private()
+    def test_owner(self):
+        with patch.object(n,"api",return_value=issue(claim())):
+            with self.assertRaises(ValueError): n.owned(1,"other-agent")
+    def test_conflict_audit(self):
+        a=claim(); b=claim()
+        with patch.object(n,"records",return_value=[(issue(a,1),a),(issue(b,2),b)]):
+            self.assertEqual(1,n.main(["audit"]))
+    def test_head_moved(self):
+        r=claim()
+        with patch.object(n,"owned",return_value=(issue(r),r)), patch.object(n,"records",return_value=[(issue(r),r)]), patch.object(n,"head",return_value="b"*40):
+            self.assertEqual(1,n.main(["check","--issue","1","--session","agent-1"]))
+if __name__=="__main__": unittest.main()

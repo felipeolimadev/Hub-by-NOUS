@@ -1,0 +1,25 @@
+name: NOUS Coordination Audit
+on:
+  workflow_dispatch:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+  issues: read
+concurrency:
+  group: nous-coordination-audit
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        run: python3 -m unittest discover -s tools -p test_nous_coordination.py
+      - name: Check private registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/nous_coordination.py audit

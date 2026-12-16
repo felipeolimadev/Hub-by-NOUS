@@ -6,3 +6,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [hybrid-changelog-v1] [main] **Melhorias:** O histórico de mudanças combina notas registradas pelos agentes e commits não documentados, organizado por categoria na release e no Updates.
 
 - [hub-main-ds-policy-001] [main] **Melhorias:** Atualiza as instruções do consumidor para usar a main oficial do NOUS Design System e versões Maven imutáveis, preservando pins legados até migração deliberada e bloqueando builds cruzados automáticos.
+
+- [nous-coordination-v1] [main] **Infraestrutura:** Adiciona protocolo privado de coordenacao, utilitario de reservas, testes e auditoria sem build Android; integra o link do Project #1 como painel.
