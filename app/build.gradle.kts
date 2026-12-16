@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Locale
 
 plugins {
   alias(libs.plugins.android.application)
@@ -119,9 +120,33 @@ android {
 
   // Stage the shared C++ runtime that nous_onnx links against (plus libMNN.so when MNN is built).
   val nativeJniLibsDir = layout.buildDirectory.dir("generated/nativeJniLibs")
-  val libcxxShared = file(mnnSdkRoot.get()).resolve(
-    "ndk/27.2.12479018/toolchains/llvm/prebuilt/windows-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
-  )
+  // Resolve the NDK toolchain installed for this build host, not a Windows-only path.
+  // The target ABI remains arm64-v8a regardless of the host architecture.
+  val libcxxShared = providers.provider {
+    val hostOs = System.getProperty("os.name").lowercase(Locale.ROOT)
+    val hostPrefix = when {
+      hostOs.startsWith("windows") -> "windows"
+      hostOs.startsWith("linux") -> "linux"
+      hostOs.startsWith("mac") || hostOs.startsWith("darwin") -> "darwin"
+      else -> error("Unsupported Android NDK build host: $hostOs")
+    }
+    val hostArch = System.getProperty("os.arch").lowercase(Locale.ROOT)
+    val preferredArch = when (hostArch) {
+      "amd64", "x86_64" -> "x86_64"
+      "aarch64", "arm64" -> "aarch64"
+      else -> hostArch
+    }
+    val prebuilt = file(mnnSdkRoot.get()).resolve(
+      "ndk/27.2.12479018/toolchains/llvm/prebuilt",
+    )
+    val runtimePath = "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+    val candidates = prebuilt.listFiles().orEmpty()
+      .filter { it.isDirectory && it.name.startsWith("$hostPrefix-") && it.resolve(runtimePath).isFile }
+    val toolchain = candidates.singleOrNull { it.name == "$hostPrefix-$preferredArch" }
+      ?: candidates.singleOrNull()
+      ?: error("Expected an unambiguous $hostPrefix NDK 27.2.12479018 toolchain with $runtimePath under $prebuilt")
+    toolchain.resolve(runtimePath)
+  }
   val stageNativeRuntime by tasks.registering(Sync::class) {
     if (mnnSourceRoot != null && mnnInstallRoot != null) {
       from(mnnInstallRoot.resolve("lib")) {
