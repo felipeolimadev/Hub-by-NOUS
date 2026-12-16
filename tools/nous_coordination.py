@@ -15,7 +15,7 @@ ROOT = "repos/" + HUB + "/issues"
 LABEL = "nous-coordination"
 REPOS = ("Hub-by-NOUS", "Design-System-NOUS", "Folio-by-NOUS", "Orbit-by-NOUS",
          "Lens-by-NOUS", "Updates-by-NOUS", "NOUS-Build-Infrastructure", "NOUS-Components")
-STATES = {"active", "blocked", "paused", "handoff"}
+STATES = {"active", "validation", "blocked", "paused", "handoff"}
 MARKER = "NOUS-COORDINATION-V1"
 MAX_AGE = 4 * 3600
 
@@ -96,15 +96,117 @@ def require_private():
     if info.get("private") is not True:
         raise ValueError("Coordination registry must remain private; stop")
 
-def records():
+def records(state="open"):
     require_private()
-    pages = api(ROOT + "?state=open&labels=" + LABEL + "&per_page=100", paginate=True)
+    pages = api(ROOT + "?state=" + state + "&labels=" + LABEL + "&per_page=100", paginate=True)
     result = []
     for page in pages:
         for issue in page:
             if "pull_request" not in issue:
                 result.append((issue, decode(issue)))
     return sorted(result, key=lambda x: x[0]["number"])
+
+# Projects is an eventually consistent presentation, never a lock database.
+PROJECT = 1
+PRODUCTS = dict(zip(REPOS, ("Hub", "Design System", "Folio", "Orbit", "Lens",
+                            "Updates", "Build Infrastructure", "Components (legado)")))
+STAGE = {"requested": "Solicitado", "active": "Em execução", "validation": "Em validação",
+         "blocked": "Bloqueado", "paused": "Pausado", "handoff": "Handoff",
+         "completed": "Concluído", "released": "Liberado", "acknowledged": "Confirmado",
+         "conflict": "Conflito"}
+
+def graphql(query, variables):
+    response = api("graphql", "POST", {"query": query, "variables": variables})
+    if response.get("errors"):
+        raise RuntimeError("Project GraphQL: " + str(response["errors"]))
+    return response["data"]
+
+PROJECT_QUERY = """query($owner:String!,$number:Int!,$issue:ID!){
+ user(login:$owner){projectV2(number:$number){id public closed
+ fields(first:100){nodes{... on ProjectV2Field{id name dataType}
+ ... on ProjectV2SingleSelectField{id name options{id name}}}
+ pageInfo{hasNextPage}}}}
+ node(id:$issue){... on Issue{state projectItems(first:100,includeArchived:true){
+ nodes{id project{id}} pageInfo{hasNextPage}}}}
+}"""
+
+def projection(issue, r):
+    # Priority remains a human-managed field; sync never overwrites it.
+    return {"Status": "Done" if issue["state"] == "closed" else
+            ("Todo" if r["kind"] == "request" else "In Progress"),
+            "Etapa": STAGE[r["status"]],
+            "Produto": PRODUCTS[r["repo"]], "Agente": r["session"],
+            "Branch": r["branch"], "Commit base": r["base"],
+            "Checkpoint": " ".join(r.get("note", "").split())[:250] or "—"}
+
+def sync_issue(number):
+    require_private()
+    issue = api(ROOT + "/" + str(number))
+    if LABEL not in {label["name"] for label in issue["labels"]}:
+        raise ValueError("Not a coordination issue")
+    r = decode(issue)
+    data = graphql(PROJECT_QUERY, {"owner": OWNER, "number": PROJECT, "issue": issue["node_id"]})
+    project = data["user"]["projectV2"]
+    node = data["node"]
+    if not project or project["public"] or project["closed"]:
+        raise ValueError("Project must exist, be private and open")
+    if node["state"].lower() != issue["state"]:
+        raise ValueError("Issue state changed during read; retry sync")
+    if project["fields"]["pageInfo"]["hasNextPage"] or node["projectItems"]["pageInfo"]["hasNextPage"]:
+        raise ValueError("Project field/item lookup incomplete; stop")
+    fields = {f["name"]: f for f in project["fields"]["nodes"] if f.get("name")}
+    values = projection(issue, r)
+    # Validate every field before adding an item. Keep values typed.
+    updates = []
+    for name, value in values.items():
+        field = fields[name]
+        if "options" in field:
+            options = {option["name"]: option["id"] for option in field["options"]}
+            updates.append((field["id"], {"singleSelectOptionId": options[value]}))
+        elif field.get("dataType") == "TEXT":
+            updates.append((field["id"], {"text": value}))
+        else:
+            raise ValueError("Unexpected Project field type: " + name)
+    matches = [x["id"] for x in node["projectItems"]["nodes"] if x["project"]["id"] == project["id"]]
+    if len(matches) > 1:
+        raise ValueError("Duplicate project items; do not modify")
+    if matches:
+        item = matches[0]
+    else:
+        item = graphql("""mutation($input:AddProjectV2ItemByIdInput!){
+ addProjectV2ItemById(input:$input){item{id}}}""",
+                       {"input": {"projectId": project["id"], "contentId": issue["node_id"]}})["addProjectV2ItemById"]["item"]["id"]
+    # A single GraphQL request, explicit inputs; no interpolation of issue contents.
+    names = ["v" + str(i) for i in range(len(updates))]
+    args = ",".join("$" + n + ":UpdateProjectV2ItemFieldValueInput!" for n in names)
+    mutations = " ".join(n + ":updateProjectV2ItemFieldValue(input:$" + n +
+                         "){projectV2Item{id}}" for n in names)
+    variables = {n: {"projectId": project["id"], "itemId": item, "fieldId": field, "value": value}
+                 for n, (field, value) in zip(names, updates)}
+    result = graphql("mutation(" + args + "){" + mutations + "}", variables)
+    if any(not result.get(n) for n in names):
+        raise RuntimeError("Project update incomplete; retry")
+    print("Project #1 synchronized: issue #" + str(number))
+
+def best_effort_sync(number):
+    try:
+        sync_issue(number)
+    except (RuntimeError, ValueError, KeyError, TypeError, OSError) as e:
+        print("WARNING: Issue saved; Project projection pending for #" + str(number) +
+              ". Run project-sync --issue " + str(number) + " with project access. " + str(e),
+              file=sys.stderr)
+
+def sync_all(a):
+    numbers = [a.issue] if a.issue else [i["number"] for i, _ in records("all")]
+    failures = []
+    for number in numbers:
+        try:
+            sync_issue(number)
+        except (RuntimeError, ValueError, KeyError, TypeError, OSError) as e:
+            failures.append(number)
+            print("Project sync failed #" + str(number) + ": " + str(e), file=sys.stderr)
+    if failures:
+        raise ValueError("Pending Project items: " + ", ".join(map(str, failures)))
 
 def active(rows):
     return [(i, r) for i, r in rows if r["kind"] == "claim"]
@@ -165,12 +267,14 @@ def create(a, kind):
             r["status"] = "conflict"
             r["note"] += "\nLost concurrent reservation to #" + str(b[0][0]["number"])
             patch(issue, r, close=True)
+            best_effort_sync(issue["number"])
             raise ValueError("Concurrent reservation lost; no work authorized. " + issue["html_url"])
         if r["request"] is not None:
             api(ROOT + "/" + str(r["request"]) + "/comments", "POST", {
                 "body": "Claim linked: #" + str(issue["number"]) + ". Request remains open until requester acknowledges."})
     print(issue["html_url"])
     print("Issue #%s | base %s" % (issue["number"], r["base"]))
+    best_effort_sync(issue["number"])
 
 def check(a):
     i, r = owned(a.issue, a.session)
@@ -228,12 +332,15 @@ def change(a):
         "body": "Checkpoint " + r["updated"] + " | " + r["session"] + " | " + r["status"] +
                 "\n\nBase: " + r["base"] + "\n\n" + r["note"]})
     print(i["html_url"])
+    best_effort_sync(i["number"])
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
     for cmd in ("status", "audit"):
         sub.add_parser(cmd)
+    sync = sub.add_parser("project-sync", help="Reconcile one or all coordination issues into Project #1")
+    sync.add_argument("--issue", type=int)
     for cmd in ("claim", "request"):
         q = sub.add_parser(cmd)
         q.add_argument("--repo", required=True)
@@ -264,6 +371,8 @@ def main(argv=None):
             create(a, a.command)
         elif a.command == "check":
             check(a)
+        elif a.command == "project-sync":
+            sync_all(a)
         else:
             change(a)
     except (RuntimeError, ValueError, KeyError, TypeError, OSError) as e:

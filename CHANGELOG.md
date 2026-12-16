@@ -8,3 +8,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [hub-main-ds-policy-001] [main] **Melhorias:** Atualiza as instruções do consumidor para usar a main oficial do NOUS Design System e versões Maven imutáveis, preservando pins legados até migração deliberada e bloqueando builds cruzados automáticos.
 
 - [nous-coordination-v1] [main] **Infraestrutura:** Adiciona protocolo privado de coordenacao, utilitario de reservas, testes e auditoria sem build Android; integra o link do Project #1 como painel.
+
+- [nous-coordination-project-v1] [main] **Infraestrutura:** Integra o Project privado #1 à central de coordenação, com campos de produto/agente/branch/etapa/base/checkpoint e sincronização automática via CLI; mantém prioridade sob controle humano e reservas em Issues.

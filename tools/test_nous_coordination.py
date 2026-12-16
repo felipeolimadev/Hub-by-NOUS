@@ -45,4 +45,26 @@ class Protocol(unittest.TestCase):
         r=claim()
         with patch.object(n,"owned",return_value=(issue(r),r)), patch.object(n,"records",return_value=[(issue(r),r)]), patch.object(n,"head",return_value="b"*40):
             self.assertEqual(1,n.main(["check","--issue","1","--session","agent-1"]))
+class ProjectProjection(unittest.TestCase):
+    def test_active_and_closed(self):
+        r=claim()
+        self.assertEqual(n.projection(issue(r),r)["Status"],"In Progress")
+        self.assertEqual(n.projection(issue(r),r)["Produto"],"Design System")
+        r["status"]="completed"
+        out=n.projection(issue(r,state="closed"),r)
+        self.assertEqual(out["Status"],"Done")
+        self.assertEqual(out["Etapa"],"Concluído")
+        self.assertNotIn("Prioridade",out)
+    def test_request_and_validation(self):
+        r=claim();r.update(kind="request",status="requested")
+        self.assertEqual(n.projection(issue(r),r)["Status"],"Todo")
+        r.update(kind="claim",status="validation")
+        self.assertEqual(n.projection(issue(r),r)["Etapa"],"Em validação")
+        self.assertIn("validation",n.STATES)
+    def test_projection_warning_not_fatal(self):
+        with patch.object(n,"sync_issue",side_effect=RuntimeError("no access")):
+            n.best_effort_sync(1)
+    def test_checkpoint_truncated_not_full_body(self):
+        r=claim();r["note"]="x"*400
+        self.assertEqual(len(n.projection(issue(r),r)["Checkpoint"]),250)
 if __name__=="__main__": unittest.main()
