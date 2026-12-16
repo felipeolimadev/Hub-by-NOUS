@@ -1,8 +1,10 @@
+> [TODO oficial Hub](https://github.com/users/felipeolimadev/projects/1/views/4). Fases e estrutura iniciais abaixo são históricas; consultar HEAD atual.
+
 # NOUS — Personal OS V. 1.0 (Android)
 
 A faithful native Android port of the NOUS web prototype ("Personal OS V. 1.0").
 The prototype in `design\figma\Design-NOUS-Android-Hub\` is **read-only** and the
-single source of truth — fidelity to it is the acceptance bar, not redesign.
+historical visual baseline; authorized product evolution and official Design System contracts take precedence.
 
 - **Stack**: Kotlin + Jetpack Compose (BOM), Material 3, Jetpack Navigation 3,
   Gradle Kotlin DSL, AGP 9, single `:app` module.

@@ -19,7 +19,7 @@ jobs:
   build:
     needs: preflight
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE == 'self-hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f tools/sync_design_system.py && test -f tools/nous_check.py && test -f gradle/nous-design-system.lock.json || { echo "::error::NOUS remote Design System migration is incomplete. Finish the migration before publishing APKs."; exit 1; }
-          grep -q "com.felipeserver.nous:designsystem" app/build.gradle.kts || { echo "::error::Missing remote Design System dependency"; exit 1; }
+          grep -q "com.nous:designsystem" app/build.gradle.kts || { echo "::error::Missing remote Design System dependency"; exit 1; }
           if grep -q "prebuilt/windows-x86_64" app/build.gradle.kts; then echo "::error::Native runtime staging is Windows-specific; complete Linux host support before CI"; exit 1; fi
       - name: Use preinstalled ARM64 JDK and shared build lock
         if: ${{ runner.environment == 'self-hosted' }}
@@ -80,17 +80,13 @@ jobs:
           secrets: |
             9300ad15-148f-474f-8c30-b51c00d62616 > NOUS_PACKAGES_USER
             4807a9ae-8fec-4657-a718-b51c00d67c13 > NOUS_PACKAGES_TOKEN
-      - name: Synchronize exact published dependency
+      - name: Verify committed immutable dependency
         shell: bash
         run: |
           set -euo pipefail
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          python3 tools/sync_design_system.py --write --wait-seconds 600
-          if ! git diff --quiet -- gradle/nous-design-system.lock.json; then
-            git add gradle/nous-design-system.lock.json
-            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Sync published NOUS Design System'
-            git push origin HEAD:refs/heads/main
-          fi
+          python3 tools/sync_design_system.py --verify-pinned
+          git diff --exit-code -- gradle/nous-design-system.lock.json
           python3 tools/nous_check.py . --consumer
       - name: Retrieve NOUS signing secrets from Bitwarden
         uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3

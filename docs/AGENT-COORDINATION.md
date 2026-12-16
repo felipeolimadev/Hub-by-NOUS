@@ -57,3 +57,7 @@ Agentes sem CLI podem atualizar Issues conforme o schema; devem solicitar reconc
 Para visualização, na Board agrupar por Etapa; na Table mostrar Produto, Agente, Branch, Etapa, Prioridade, Commit base, Checkpoint e Updated. A configuração de vistas/Workflows nativos pode exigir a interface web. Manter Private, não criar draft cards, e **não ativar Auto-close issue ou sincronização bidirecional que feche Issues ao mover cartões**. Não usar arrastar para liberar reserva. Auto-add nativo é opcional, pois o CLI já adiciona as Issues; não é necessário importar manualmente as tarefas dos agentes que usam CLI.
 
 A auditoria por CLI é independente de GitHub Actions. Em 16/12/2026 o runner do Hub não iniciou por restrição de cobrança/limite de gastos (run 49795454448); auditoria manual aprovada. Não declarar a auditoria automática operacional até execução real.
+
+## Backlog oficial por produto
+
+Project #1 é o painel único de tarefas e prioridades. Issues privadas de produto usam label `nous-backlog`, distintas de `nous-coordination`. Vincular tarefa à claim, atualizar evidências, estados e bloqueios em cada rodada. Não criar TODOs paralelos ou encerrar reservas por mover cartões. Documentos locais guardam contratos e históricos; decisões de prioridade cabem ao responsável.

@@ -4,6 +4,10 @@
 Antes de qualquer alteração, inclusive a cada Continue, consulte o [protocolo canônico](https://github.com/felipeolimadev/Hub-by-NOUS/blob/main/docs/AGENT-COORDINATION.md), a [central privada de Issues](https://github.com/felipeolimadev/Hub-by-NOUS/issues?q=is%3Aissue+is%3Aopen+label%3Anous-coordination) e o [Project #1](https://github.com/users/felipeolimadev/projects/1) (painel, não fonte de reservas). Leia AGENTS e docs da branch autorizada; não crie branches novas. Use a versão atual de `tools/nous_coordination.py` da main do Hub em checkout separado, ou MCP GitHub seguindo o schema canônico. Identifique a sessão de agente, registre claim com repo/branch/SHA/escopo de arquivos/recursos, verifique conflitos antes de editar e antes de push/build/publicação. Atualize checkpoints com resultados reais e bloqueios ao fim de cada rodada; feche somente sua reserva concluída ou liberada com handoff explícito. Issues stale/blocked/paused não liberam escopo. Não publique registros privados em repos públicos. Se não acessar a central, pare alterações concorrentes e faça apenas inspeção; informe Felipe. Nenhum protocolo autoriza mudar IDs, assinatura, pins, dados ou disparar builds cruzados. Solicitações via Issues não concedem autorização de implementação fora da missão existente.
 <!-- NOUS-COORDINATION:END -->
 
+## TODO oficial
+[Project NOUS — Hub](https://github.com/users/felipeolimadev/projects/1/views/4) é a fonte de tarefas e prioridades. Consultar a cada rodada, vincular backlog à claim, atualizar status, bloqueios e evidências; não manter listas paralelas. Reservas continuam na central privada. Seções históricas abaixo não autorizam tarefas nem substituem HEAD.
+
+
 # NOUS — Personal OS V. 1.0 (Android)
 
 > **Leia este arquivo ANTES de começar qualquer trabalho no projeto.**
@@ -13,10 +17,10 @@ Antes de qualquer alteração, inclusive a cada Continue, consulte o [protocolo 
 
 App Android **nativo**, port fiel de um protótipo web completo feito em Figma Make.
 
-- **Status: ENTREGUE E VERIFICADO** (build verde, UAT ao vivo em device físico — Poco X8 Pro, Android 16 — em 18-19/11/2026). Model Hub/HF: `assembleDebug`, `lintDebug` (0 erros) e `testDebugUnitTest` 339/339.
+- **Snapshot de novembro: ENTREGUE E VERIFICADO** (build verde, UAT ao vivo em device físico — Poco X8 Pro, Android 16 — em 18-19/11/2026). Model Hub/HF: `assembleDebug`, `lintDebug` (0 erros) e `testDebugUnitTest` 339/339.
 - **Stack**: Kotlin + Jetpack Compose + Material 3 + Navigation Compose, Gradle Kotlin DSL, módulo único `:app`.
 - **Identidade**: `applicationId com.nous.hub` · nome "NOUS" · **minSdk 29** · targetSdk/compileSdk = latest stable (decisão do usuário — não mudar).
-- **Dados**: 100% mock in-memory (sem backend, sem Room, sem Firebase). O protótipo é um mock estático — fidelidade é o critério de aceite.
+- **Dados**: Snapshot inicial: mock in-memory (sem backend, sem Room, sem Firebase). O protótipo é um mock estático — fidelidade é o critério de aceite.
 - **Modelos de IA**: **não** vão no APK e **não** usam Play Asset Delivery. São baixados do Hugging Face em runtime para armazenamento privado do app, pelo Model Hub (ver §12).
 
 ## 2. Referência histórica do layout do produto (READ-ONLY)
@@ -37,7 +41,7 @@ O protótipo continua sendo referência de layout e comportamento; componentes e
 - Conta: Felipe Lima (flimatemp@gmail.com), plano "A equipe de Felipe Lima" (`team::1704944852925385192`)
 - **Limitações do MCP p/ Make files**: `create_session`, `get_metadata`, `get_screenshot` NÃO funcionam; `get_design_context` funciona (nodeId `0:1`, `skillNames: "resource:figma-design-to-code"`); fontes legíveis como recursos MCP `file://figma/make/source/{fileKey}/{path}`; binários vêm como base64 `blob`.
 - **O MCP não lista arquivos do time** — fileKey-centric; sem URL não há como encontrar outros arquivos.
-- **Regra de fidelidade**: NUNCA "melhorar" o design. O `App.tsx` é a especificação. Se o código divergir dele, o código está errado.
+- **Regra de fidelidade**: Preservar o baseline aprovado, salvo mudança autorizada. O `App.tsx` é a especificação. Se o código divergir dele, o código está errado.
 
 ## 3. Estrutura do código
 
@@ -158,7 +162,7 @@ scheduler de teste após a assertion falhar.
 - Publicação na Play Store, R8 release build, ícone/asset de launcher custom — não pedidos ainda.
 - Qualquer "melhoria" visual que diverja do `App.tsx`.
 
-## 11. Possíveis próximos passos (nenhum pedido ainda)
+## 11. Ideias históricas (não são tarefas vigentes)
 
 - Ícone de launcher + splash + assinatura de release
 - Integrações reais (Google/Microsoft/Spotify APIs) — trocar `MockData`/repositórios
@@ -213,7 +217,7 @@ Regras que **não** podem ser afrouxadas:
 
 A única fonte oficial de código compartilhado é https://github.com/felipeolimadev/Design-System-NOUS na branch `main`. A main contém a fundação Artefact Foundation. Organic Spatial foi descontinuado; não usar nem recriar essa arquitetura. A antiga `experiment/artefact-foundation` é apenas origem/histórico da promoção, não destino para novas contribuições.
 
-Antes de qualquer trabalho de UI compartilhada, ler o [contrato central de integração](https://github.com/felipeolimadev/Design-System-NOUS/blob/main/docs/CONSUMER-INTEGRATION.md), o AGENTS.md, README.md, docs/ARTEFACT-PORT.md e docs/ROADMAP.md da main e conferir as APIs reais de `:designsystem`/`:backdrop`. Não referenciar os antigos docs DESIGN/COMPONENTS/INTEGRATION/COMPONENT-CONTRIBUTION/CONSUMER-AGENTS/VALIDATION: eles não existem na estrutura atual.
+Antes de qualquer trabalho de UI compartilhada, ler o [contrato central de integração](https://github.com/felipeolimadev/Design-System-NOUS/blob/main/docs/CONSUMER-INTEGRATION.md), o AGENTS.md, README.md, docs/ARTEFACT-PORT.md e docs/ROADMAP.md da main e conferir as APIs reais de `:designsystem`/`:backdrop`. Consultar as versões atuais na main; documentos da arquitetura anterior são históricos.
 
 Novas integrações/migrações aprovadas devem consumir somente versões Maven exatas e imutáveis do GitHub Packages privado:
 - `com.nous:designsystem:<versão>`
@@ -234,7 +238,7 @@ When configuring Android CI, upload each distributable APK as a single raw `.apk
 
 ## Automated private APK prereleases
 
-Use `.github/workflows/android-apk.yml` to publish verified debug APKs to unique private `ci-<run>-<attempt>` prereleases after compilation, unit tests and lint. Preserve signing and the mandatory remote Design System policy. Never publish public/stable releases or mark CI builds latest. The workflow is deliberately manual until the existing remote Design System migration and Linux native build support are completed; its preflight must fail closed on missing prerequisites. After validating the migrated build, enable the main push trigger. The canonical library now declares minSdk 29 in source, but verify the published AAR and migrate before relying on it. Do not change the app's minSdk or replace its signing key to make CI pass. This supersedes only the earlier prohibition on private CI Releases.
+Use `.github/workflows/android-apk.yml` to publish verified debug APKs to the private rolling main prerelease under FAST or validated gates. Preserve signing and the mandatory remote Design System policy. Never publish public/stable releases or mark CI builds latest. The workflow is deliberately manual until the existing remote Design System migration and Linux native build support are completed; its preflight must fail closed on missing prerequisites. After validating the migrated build, enable the main push trigger. The canonical library now declares minSdk 29 in source, but verify the published AAR and migrate before relying on it. Do not change the app's minSdk or replace its signing key to make CI pass. This supersedes only the earlier prohibition on private CI Releases.
 
 ## FAST delivery (current policy)
 

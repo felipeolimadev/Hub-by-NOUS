@@ -10,3 +10,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [nous-coordination-v1] [main] **Infraestrutura:** Adiciona protocolo privado de coordenacao, utilitario de reservas, testes e auditoria sem build Android; integra o link do Project #1 como painel.
 
 - [nous-coordination-project-v1] [main] **Infraestrutura:** Integra o Project privado #1 à central de coordenação, com campos de produto/agente/branch/etapa/base/checkpoint e sincronização automática via CLI; mantém prioridade sob controle humano e reservas em Issues.
+
+- [hub-governance-20261216] [main] **Melhorias:** Centraliza tarefas e torna o CI verificador de dependência imutável, com runner hosted por padrão e gate de migração preservado.
