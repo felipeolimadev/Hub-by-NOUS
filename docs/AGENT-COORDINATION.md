@@ -1,4 +1,4 @@
-# NOUS Agent Coordination Protocol v1
+# NOUS Agent Coordination Protocol v2 — ChatGPT Web
 
 Autoridade final: Felipe Oliveira Lima. A central oficial, pública por decisão expressa de Felipe em 16/12/2026, é **Hub-by-NOUS > Issues**, filtro `nous-coordination`. A regra vale para Hub, Orbit, Lens, Folio, Updates, Design System, Build Infrastructure e Components (legado). Não reativa arquitetura descontinuada nem altera autorizações de branch. O contexto mestre e AGENTS específicos continuam normativos.
 
@@ -8,7 +8,13 @@ Autoridade final: Felipe Oliveira Lima. A central oficial, pública por decisão
 2. Leia AGENTS, docs, changelog e HEAD remoto da branch já autorizada. Confira também status local; preserve alterações alheias. Identifique sua sessão com nome único e estável, por exemplo `design-system-20261216-a`. Não use nome de outro agente.
 3. Registre intenção antes de editar via claim: tarefa, repo, branch, SHA base, arquivos/prefixos e recursos compartilhados (ex.: `maven:designsystem-backdrop`, `release:Folio-by-NOUS`, `device:poco-x8-pro`). Prefixos de diretório conflitam com descendentes; caminhos diferentes em branches distintas não conflitam por padrão, mas recursos globais sim. Declare escopo mínimo, inclua arquivos de documentação comuns se editar. `.` reserva repo/branch inteiro; evitar. Reserve recurso de publicação/device antes de usar.
 4. Consulte check antes de editar e antes de commit/push/publicação. Se HEAD mudou, inspecione commits/diff, reconcilie preservando mudanças, só então registre `update --base-current`. Nenhum force push, reset destrutivo, novas branches ou release estável sem autorização. Se duas claims colidirem, pare ambas as edições conflitantes, coordene pelos registros; criação concorrente tenta conservar número menor. Não ignore conflitos.
-5. Atualize checkpoint a cada rodada e mudança relevante, inclusive fim de turno: SHA/versão, mudanças realizadas, testes e evidências reais, bloqueios e próxima etapa. Validation/paused/blocked/handoff mantêm reserva; use update --state validation enquanto aguarda evidências e retome active antes de editar ou publicar. Marca STALE após 4h é aviso, não licença para tomar escopo. Nunca encerre trabalho alheio automaticamente. Ao concluir ou abandonar com handoff documentado, complete/release fecha reserva. Deixe aberta se houver trabalho não publicado; registre o que falta sem revelar segredos.
+5. A claim ativa vale **15 minutos**, renovável apenas enquanto houver execução real e antes de expirar. Use renew (ou update active durante a lease) após check; nunca renovar em background para simular presença. Se expirar, preserve o checkpoint, examine HEAD/diff e crie outra claim. Não ressuscitar claims antigas.
+6. **No fim de toda resposta/rodada**, antes de aguardar build, ou ao pausar, registre SHA, evidências, alterações locais ainda não publicadas e próxima etapa. Use update --state validation/paused/blocked ou handoff, que liberam imediatamente arquivos e recursos. Use release/complete para fechar sua própria reserva quando apropriado. A tarefa do backlog permanece aberta se seus critérios não foram atendidos. Não feche registros alheios.
+7. Em caso de conflito vivo, avance trabalho independente ou aguarde a expiração em rodada futura, sem ocupar a sessão. Se Felipe explicitamente determinar transferência de uma reserva ativa específica, registre transfer com --owner-approved, destinatário e motivo; isso libera o escopo, mas o destinatário ainda deve fazer uma nova claim e revisar HEAD/diff. Não inferir autorização de transferência. Não usar claims antigas de outras sessões.
+
+## Semântica de lease e migração
+
+Apenas claim aberta, status active e lease ainda válida bloqueia outro agente. Validation, blocked, paused, handoff, solicitações e leases expiradas são registros de progresso, não locks. A expiração é calculada no momento da leitura, sem precisar de processo periódico, fechar Issues ou executar automação. O estado ativo antigo é histórico quando a lease vence. Registros V1 continuam legíveis; active tem validade máxima de 15 minutos desde o checkpoint, com limite final de transição 16/12/2026 16:55 UTC. Os demais V1 não bloqueiam. V2 grava schema 2 e lease_until ISO 8601 com offset UTC; estado inativo tem lease_until null. O marcador histórico do bloco JSON permanece para compatibilidade de leitura. Clientes antigos precisam atualizar o utilitário antes de trabalhar; não editar schema manualmente para contornar checks. A tarefa vive no backlog; uma claim é apenas a autorização temporária de concorrência, nunca autorização de produto.
 
 ## Ferramenta canônica (Python 3.9+, gh autenticado com permissão de escrita no Hub oficial)
 
@@ -18,18 +24,19 @@ Obtenha uma cópia **read-only** da main do Hub, fora do checkout de trabalho; l
 python3 tools/nous_coordination.py status
 python3 tools/nous_coordination.py claim --repo Design-System-NOUS --branch main --session ds-20261216-a --task "Ajustar GlassTabs" --path designsystem/src/main/java/com/nous/designsystem/ui/glass/Tabs.kt --path CHANGELOG.md --note "Baseline e critérios; ainda sem edição"
 python3 tools/nous_coordination.py check --issue 123 --session ds-20261216-a
-python3 tools/nous_coordination.py update --issue 123 --session ds-20261216-a --note "Código implementado; testes pendentes"
+python3 tools/nous_coordination.py renew --issue 123 --session ds-20261216-a --note "Edição ainda em execução"
+python3 tools/nous_coordination.py update --issue 123 --session ds-20261216-a --state validation --note "SHA publicado; CI pendente; lease livre"
 python3 tools/nous_coordination.py request --repo Design-System-NOUS --branch main --session folio-20261216-a --task "Feedback de captura" --note "Contrato esperado, critérios, origem e issue dependente"
-python3 tools/nous_coordination.py handoff --issue 123 --session ds-20261216-a --recipient ds-review-20261216-b --note "SHA, arquivos, testes, instruções; reserva mantida"
+python3 tools/nous_coordination.py handoff --issue 123 --session ds-20261216-a --recipient ds-review-20261216-b --note "SHA, arquivos, testes, instruções; lease livre"
 python3 tools/nous_coordination.py release --issue 123 --session ds-20261216-a --note "Checkpoint publicado ou trabalho local explicitamente transferido; escopo livre"
 python3 tools/nous_coordination.py complete --issue 123 --session ds-20261216-a --note "Commit, CI, evidências, pendências explícitas"
 ```
 
-Para aceitar solicitação: claim no destino com `--request NUMERO`, que cria vínculo por comentário. Solicitação não é reserva e não concede autorização para alterar outro produto. Solicitante confirma o resultado e fecha por `ack --issue NUMERO --session SESSAO --note "Resultado verificado"`. Handoff não transfere propriedade sozinho: titular libera depois de acertar checkpoint com destinatário, destinatário cria claim própria. Se titular inacessível, Felipe decide; não tomar sessão alheia.
+Para aceitar solicitação: claim no destino com `--request NUMERO`, que cria vínculo por comentário. Solicitação não é reserva e não concede autorização para alterar outro produto. Solicitante confirma o resultado e fecha por `ack --issue NUMERO --session SESSAO --note "Resultado verificado"`. Handoff libera a lease sem fechar a Issue; o destinatário cria claim própria. Transferência de lease viva por decisão expressa de Felipe: transfer --issue NUMERO --recipient SESSAO --owner-approved --note "Decisão explícita e contexto". A flag registra autorização informada pelo operador, não autentica a conversa; jamais inventá-la. Nenhum comando concede autorização automática de produto.
 
 ## Ferramentas sem CLI
 
-Use GitHub Issues/MCP: consulte todas as issues abertas com label `nous-coordination`, leia registro e comentários; crie/atualize seguindo o mesmo schema 1 do script, incluindo labels `nous-claim` ou `nous-request`. Releia a lista depois de criar e antes de editar/push. Não escreva registros livres incompatíveis; se não puder validar o schema, use comentário de solicitação em issue existente ou peça apoio. A ferramenta não verifica identidade real: agentes podem compartilhar credencial GitHub. Identificador de sessão é uma convenção de responsabilidade, não autenticação.
+Use GitHub Issues/MCP: consulte todas as issues abertas com label `nous-coordination`, leia registro e comentários; crie/atualize seguindo o schema 2 do script, incluindo lease_until de no máximo 15 minutos para active e null para estados inativos, incluindo labels `nous-claim` ou `nous-request`. Releia a lista, valide autoria, prazo, escopo e HEAD depois de criar e antes de editar/commit/push/build/publicar. Nunca use o schema 1 para novas claims. Não escreva registros livres incompatíveis; se não puder validar o schema, use comentário de solicitação em issue existente ou peça apoio. A ferramenta não verifica identidade real: agentes podem compartilhar credencial GitHub. Identificador de sessão é uma convenção de responsabilidade, não autenticação.
 
 ## Painel e auditoria
 
@@ -43,9 +50,9 @@ Reservas são cooperativas, não mutex transacional. GitHub pode ter atraso de c
 
 ## Project #1 — painel operacional
 
-O Project privado está configurado e a sessão SentinelX tem escopo project. Campos: Produto, Agente (session), Branch, Etapa, Prioridade (P0–P3, controlada por Felipe), Commit base e Checkpoint (resumo de até 250 caracteres), além dos campos nativos Title/Status/Updated/Labels. Status é Todo para solicitações, In Progress para reservas abertas e Done para Issues fechadas; Etapa distingue execução, validação, bloqueio, pausa, handoff e conclusão. O corpo/comentários da Issue preservam o registro completo, inclusive evidências, arquivos e dependências.
+O Project privado está configurado e a sessão SentinelX tem escopo project. Campos: Produto, Agente (session), Branch, Etapa, Prioridade (P0–P3, controlada por Felipe), Commit base e Checkpoint (resumo de até 250 caracteres), além dos campos nativos Title/Status/Updated/Labels. Status dos registros de coordenação é In Progress somente enquanto a lease estiver viva, Todo para checkpoints abertos sem lease e Done para Issues fechadas. Etapa distingue o progresso; Reserva informa prazo/estado no último sync. O backlog nous-backlog tem seu próprio Status, independente de claims. A projeção pode ficar desatualizada após expiração; o CLI é autoridade em tempo real. O corpo/comentários da Issue preservam o registro completo, inclusive evidências, arquivos e dependências.
 
-O CLI sincroniza automaticamente a projeção após claim, request, update, handoff, complete, release e ack. Se a permissão Projects faltar ou houver falha temporária, a Issue continua válida e o CLI informa WARNING; use uma sessão autorizada para reconciliar:
+O CLI sincroniza automaticamente a projeção após claim, request, renew, update, handoff, transfer, complete, release e ack. Se a permissão Projects faltar ou houver falha temporária, a Issue continua válida e o CLI informa WARNING; use uma sessão autorizada para reconciliar:
 
 ```bash
 python3 tools/nous_coordination.py project-sync
@@ -54,7 +61,7 @@ python3 tools/nous_coordination.py project-sync --issue 123
 
 Agentes sem CLI podem atualizar Issues conforme o schema; devem solicitar reconciliação via agente com acesso Project. O comando consulta registros abertos e fechados (paginação), reutiliza itens existentes e valida privacidade e tipos de campo antes de escrever. Não altera a prioridade manual. Não trata os campos do painel como fonte das reservas.
 
-Para visualização, na Board agrupar por Etapa; na Table mostrar Produto, Agente, Branch, Etapa, Prioridade, Commit base, Checkpoint e Updated. A configuração de vistas/Workflows nativos pode exigir a interface web. Manter Private, não criar draft cards, e **não ativar Auto-close issue ou sincronização bidirecional que feche Issues ao mover cartões**. Não usar arrastar para liberar reserva. Auto-add nativo é opcional, pois o CLI já adiciona as Issues; não é necessário importar manualmente as tarefas dos agentes que usam CLI.
+Para visualização, na Board agrupar por Etapa; na Table mostrar Produto, Agente, Branch, Etapa, Prioridade, Commit base, Checkpoint, Reserva e Updated. A configuração de vistas/Workflows nativos pode exigir a interface web. Manter Private, não criar draft cards, e **não ativar Auto-close issue ou sincronização bidirecional que feche Issues ao mover cartões**. Não usar arrastar para liberar reserva. Não confundir o estado do painel com lease viva. Auto-add nativo é opcional, pois o CLI já adiciona as Issues; não é necessário importar manualmente as tarefas dos agentes que usam CLI.
 
 A auditoria por CLI é independente de GitHub Actions. Em 16/12/2026 o runner do Hub não iniciou por restrição de cobrança/limite de gastos (run 49795454448); auditoria manual aprovada. Não declarar a auditoria automática operacional até execução real.
 

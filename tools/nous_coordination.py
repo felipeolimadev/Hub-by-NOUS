@@ -17,10 +17,45 @@ REPOS = ("Hub-by-NOUS", "Design-System-NOUS", "Folio-by-NOUS", "Orbit-by-NOUS",
          "Lens-by-NOUS", "Updates-by-NOUS", "NOUS-Build-Infrastructure", "NOUS-Components")
 STATES = {"active", "validation", "blocked", "paused", "handoff"}
 MARKER = "NOUS-COORDINATION-V1"
-MAX_AGE = 4 * 3600
+LEASE_SECONDS = 15 * 60
+# V1 active records get at most one final grace period; old clients cannot extend it.
+LEGACY_CUTOFF = dt.datetime.fromisoformat("2026-12-16T16:55:00+00:00")
+
+def utcnow():
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
 def now():
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    return utcnow().isoformat()
+
+def timestamp(value):
+    parsed = dt.datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError("Coordination timestamps require a UTC offset")
+    return parsed
+
+def lease_end(r):
+    if r["kind"] != "claim" or r["status"] != "active":
+        return None
+    if r["schema"] == 1:
+        return min(timestamp(r["updated"]) + dt.timedelta(seconds=LEASE_SECONDS), LEGACY_CUTOFF)
+    return timestamp(r["lease_until"])
+
+def live(r, at=None):
+    end = lease_end(r)
+    return end is not None and (at if at is not None else utcnow()) < end
+
+def start_lease(r):
+    r["schema"] = 2
+    r["lease_until"] = (utcnow() + dt.timedelta(seconds=LEASE_SECONDS)).isoformat()
+
+def lease_label(issue, r):
+    if issue["state"] != "open" or r["kind"] != "claim":
+        return "—"
+    end = lease_end(r)
+    if end is None:
+        return "Livre (checkpoint)"
+    return ("Ativa até " if live(r) else "Expirada em ") + end.isoformat()
+
 
 def api(path, method="GET", data=None, paginate=False):
     cmd = ["gh", "api", path, "--method", method]
@@ -72,7 +107,7 @@ def decode(issue):
     if not match:
         raise ValueError("Issue #%s has invalid/missing coordination record" % issue["number"])
     r = json.loads(match.group(1))
-    if r.get("schema") != 1 or r.get("kind") not in {"claim", "request"}:
+    if r.get("schema") not in {1, 2} or r.get("kind") not in {"claim", "request"}:
         raise ValueError("Unsupported coordination schema")
     repo_name(r["repo"])
     if not isinstance(r["paths"], list) or not isinstance(r["resources"], list):
@@ -82,7 +117,14 @@ def decode(issue):
     for k in ("branch", "task", "session", "status", "updated"):
         if not isinstance(r[k], str) or not r[k]:
             raise ValueError("Missing " + k)
-    dt.datetime.fromisoformat(r["updated"])
+    updated = timestamp(r["updated"])
+    if r["schema"] == 2 and r["kind"] == "claim":
+        if r["status"] == "active":
+            end = timestamp(r["lease_until"])
+            if end > updated + dt.timedelta(seconds=LEASE_SECONDS):
+                raise ValueError("Invalid lease duration")
+        elif r.get("lease_until") is not None:
+            raise ValueError("Inactive claim cannot hold a lease")
     if r["kind"] == "claim" and (not r["paths"] and not r["resources"]):
         raise ValueError("Empty claim")
     if issue["state"] == "open" and r["kind"] == "claim" and r["status"] not in STATES:
@@ -147,11 +189,12 @@ PROJECT_QUERY = """query($owner:String!,$number:Int!,$issue:ID!){
 def projection(issue, r):
     # Priority remains a human-managed field; sync never overwrites it.
     return {"Status": "Done" if issue["state"] == "closed" else
-            ("Todo" if r["kind"] == "request" else "In Progress"),
+            ("In Progress" if live(r) else "Todo"),
             "Etapa": STAGE[r["status"]],
             "Produto": PRODUCTS[r["repo"]], "Agente": r["session"],
             "Branch": r["branch"], "Commit base": r["base"],
-            "Checkpoint": " ".join(r.get("note", "").split())[:250] or "—"}
+            "Checkpoint": " ".join(r.get("note", "").split())[:250] or "—",
+            "Reserva": lease_label(issue, r)}
 
 def sync_issue(number):
     require_registry()
@@ -171,6 +214,8 @@ def sync_issue(number):
         raise ValueError("Project field/item lookup incomplete; stop")
     fields = {f["name"]: f for f in project["fields"]["nodes"] if f.get("name")}
     values = projection(issue, r)
+    if "Reserva" not in fields:
+        values.pop("Reserva")
     # Validate every field before adding an item. Keep values typed.
     updates = []
     for name, value in values.items():
@@ -224,13 +269,13 @@ def sync_all(a):
         raise ValueError("Pending Project items: " + ", ".join(map(str, failures)))
 
 def active(rows):
-    return [(i, r) for i, r in rows if r["kind"] == "claim"]
+    return [(i, r) for i, r in rows if i["state"] == "open" and live(r)]
 
 def blockers(rows, candidate, exclude=None):
     return [(i, r) for i, r in active(rows) if i["number"] != exclude and conflicts(r, candidate)]
 
 def stale(r):
-    return (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(r["updated"])).total_seconds() > MAX_AGE
+    return r["kind"] == "claim" and r["status"] == "active" and not live(r)
 
 def head(repo, branch):
     return api("repos/" + OWNER + "/" + repo + "/commits/" + quote(branch, safe=""))["sha"]
@@ -252,11 +297,14 @@ def patch(i, r, close=False):
 
 def make_record(a, kind):
     repo = repo_name(a.repo)
-    return {"schema": 1, "kind": kind, "repo": repo, "branch": a.branch,
+    r = {"schema": 2, "kind": kind, "repo": repo, "branch": a.branch,
             "base": head(repo, a.branch), "task": a.task, "session": a.session,
             "paths": sorted(set(path_name(p) for p in a.path)),
             "resources": sorted(set(a.resource)), "status": "active" if kind == "claim" else "requested",
             "updated": now(), "note": a.note, "request": getattr(a, "request", None)}
+    if kind == "claim":
+        start_lease(r)
+    return r
 
 def create(a, kind):
     require_registry()
@@ -296,19 +344,22 @@ def create(a, kind):
 def check(a):
     i, r = owned(a.issue, a.session)
     rows = records()
-    if not any(x["number"] == i["number"] for x, _ in rows):
-        raise ValueError("Reservation not visible in fresh registry; stop")
+    fresh = next((record for x, record in rows if x["number"] == i["number"]), None)
+    if fresh != r:
+        raise ValueError("Reservation changed during read; recheck")
+    if not live(r):
+        raise ValueError("Lease expired or released; create a new claim after reconciling HEAD")
     b = blockers(rows, r, i["number"])
     if b:
         raise ValueError("Overlapping reservation(s): " + ", ".join("#%s" % x["number"] for x,_ in b) + "; coordinate before editing/pushing")
     if r["status"] != "active":
         raise ValueError("Reservation is not active; update to active first")
     current = head(r["repo"], r["branch"])
-    print("Reservation clear: #%s | recorded base %s | current remote %s" % (i["number"], r["base"], current))
+    print("Reservation clear: #%s | recorded base %s | current remote %s | expires %s" % (i["number"], r["base"], current, lease_end(r).isoformat()))
     if current != r["base"]:
         raise ValueError("HEAD changed; inspect/reconcile without force, then update --base-current")
     if stale(r):
-        raise ValueError("Checkpoint older than 4h; update before continuing")
+        raise ValueError("Lease expired; create a new claim after reconciling HEAD")
 
 def display(a):
     rows = records()
@@ -317,6 +368,7 @@ def display(a):
         print("#%s %s %s | %s/%s | %s%s" % (i["number"], r["kind"], r["status"], r["repo"], r["branch"], r["session"], " | STALE" if stale(r) else ""))
         print("  " + r["task"] + " | " + r["updated"])
         print("  paths=" + ", ".join(r["paths"]) + " resources=" + ", ".join(r["resources"]))
+        print("  Lease: " + lease_label(i, r))
         print("  " + r.get("note", "") + "\n  " + i["html_url"])
     overlaps = []
     claims = active(rows)
@@ -324,7 +376,7 @@ def display(a):
         for j, q in claims[pos+1:]:
             if conflicts(r, q):
                 overlaps.append((i["number"], j["number"]))
-    print("%d open records; %d overlapping pairs" % (len(rows), len(overlaps)))
+    print("%d open records; %d live leases; %d overlapping pairs" % (len(rows), len(claims), len(overlaps)))
     for i,j in overlaps:
         print("CONFLICT #%s / #%s (stop overlapping work)" % (i,j))
     if a.command == "audit" and overlaps:
@@ -334,7 +386,21 @@ def change(a):
     require_registry()
     kind = "request" if a.command == "ack" else "claim"
     i, r = owned(a.issue, a.session, kind)
-    if a.command == "update":
+    if a.command in {"renew", "update"} and (a.command == "renew" or a.state == "active"):
+        # A released/expired claim cannot be resurrected, even by its original owner.
+        rows = records()
+        fresh = next((q for x, q in rows if x["number"] == i["number"]), None)
+        if fresh != r or not live(r):
+            raise ValueError("Lease expired, changed or released; create a new claim")
+        if blockers(rows, r, i["number"]):
+            raise ValueError("Conflicting live lease; reconcile before renewing")
+        current = head(r["repo"], r["branch"])
+        if current != r["base"]:
+            if a.command != "update" or not a.base_current:
+                raise ValueError("HEAD changed; reconcile before update --base-current")
+            r["base"] = current
+        start_lease(r)
+    elif a.command == "update":
         r["status"] = a.state
         if a.base_current:
             r["base"] = head(r["repo"], r["branch"])
@@ -343,6 +409,9 @@ def change(a):
         r["recipient"] = a.recipient
     else:
         r["status"] = "acknowledged" if kind == "request" else ("completed" if a.command == "complete" else "released")
+    if r["kind"] == "claim" and r["status"] != "active":
+        r["schema"] = 2
+        r["lease_until"] = None
     r["note"] = a.note
     patch(i, r, close=a.command in {"complete","release","ack"})
     api(ROOT + "/" + str(i["number"]) + "/comments", "POST", {
@@ -350,6 +419,27 @@ def change(a):
                 "\n\nBase: " + r["base"] + "\n\n" + r["note"]})
     print(i["html_url"])
     best_effort_sync(i["number"])
+
+def transfer(a):
+    require_registry()
+    i = api(ROOT + "/" + str(a.issue))
+    require_trusted_issue(i)
+    r = decode(i)
+    if i["state"] != "open" or r["kind"] != "claim":
+        raise ValueError("Transfer requires an open claim")
+    if not a.owner_approved or not a.note.strip() or not a.recipient.strip():
+        raise ValueError("Transfer requires explicit owner authorization and reason")
+    # Record the old checkpoint verbatim in the history, never close someone else's issue.
+    api(ROOT + "/" + str(a.issue) + "/comments", "POST", {
+        "body": "Owner-authorized transfer to " + a.recipient + "\n\nPrevious checkpoint: " + r.get("note", "")})
+    fresh = api(ROOT + "/" + str(a.issue))
+    require_trusted_issue(fresh)
+    if fresh["state"] != "open" or decode(fresh) != r:
+        raise ValueError("Claim changed during transfer; reconcile before retrying")
+    r.update(schema=2, status="handoff", lease_until=None, recipient=a.recipient, note=a.note)
+    patch(fresh, r)
+    best_effort_sync(a.issue)
+    print("Handoff recorded; recipient must claim fresh scope at current HEAD.")
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
@@ -369,7 +459,7 @@ def main(argv=None):
         q.add_argument("--note", required=True)
         if cmd == "claim":
             q.add_argument("--request", type=int)
-    for cmd in ("check", "update", "handoff", "complete", "release", "ack"):
+    for cmd in ("check", "renew", "update", "handoff", "complete", "release", "ack"):
         q = sub.add_parser(cmd)
         q.add_argument("--issue", required=True, type=int)
         q.add_argument("--session", required=True)
@@ -380,6 +470,11 @@ def main(argv=None):
             q.add_argument("--base-current", action="store_true", help="Only after reviewing/reconciling remote changes")
         if cmd == "handoff":
             q.add_argument("--recipient", required=True)
+    q = sub.add_parser("transfer", help="Explicit owner-authorized handoff; never grants a new lease")
+    q.add_argument("--issue", required=True, type=int)
+    q.add_argument("--recipient", required=True)
+    q.add_argument("--owner-approved", action="store_true", required=True)
+    q.add_argument("--note", required=True)
     a = p.parse_args(argv)
     try:
         if a.command in ("status", "audit"):
@@ -388,6 +483,8 @@ def main(argv=None):
             create(a, a.command)
         elif a.command == "check":
             check(a)
+        elif a.command == "transfer":
+            transfer(a)
         elif a.command == "project-sync":
             sync_all(a)
         else:

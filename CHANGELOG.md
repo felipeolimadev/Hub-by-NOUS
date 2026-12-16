@@ -18,3 +18,5 @@ Registro contínuo de alterações. Entradas novas devem indicar a branch exata 
 - [hub-native-diagnostic-20261216] [main] **Melhorias:** Adiciona diagnóstico manual de compilação nativa Linux e verificação do runtime ARM64, sem gerar ou publicar APK.
 
 - [coordination-public-20261216] [main] **Correções:** Atualiza a coordenação para aceitar a central pública autorizada, verificando repositório canônico, permissão de escrita e autoria dos registros; preserva reservas, checagens de conflitos e proteção de dados.
+
+- [coordination-v2-20261216] [main] **Melhorias:** Introduz leases temporárias de 15 minutos por rodada, expiração calculada, liberação em checkpoints inativos, renovação verificada e transferência explícita; mantém histórico, TODO e proteção de HEAD.
